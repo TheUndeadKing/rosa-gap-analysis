@@ -28,24 +28,29 @@ CHECK_NUMBER = 12
 CHECK_NAME = "Target E2E Validation and alert monitoring"
 REPORT_SLUG = "e2e-validation"
 ALERT_NOT_PRESENT_REASON = (
-    "alert monitoring test not present in JUnit "
-    "(VerifyNoCriticalAlerts is not in rosa-e2e yet)"
+    "alert monitoring test (no critical alerts firing) not present in this JUnit"
 )
-# Match Ginkgo It() names once the rosa-e2e verifier lands (September).
+# Match the rosa-e2e Ginkgo It() name for the critical-alert verifier. Keep in
+# sync with the test name published in junit-rosa-e2e.xml. The real spec is:
+#   "ROSA Cluster Monitoring should have no critical alerts firing
+#    [Importance:Critical, Positivity:Positive, Platform:HCP, Platform:Classic,
+#    Platform:OSD-GCP, Area:Monitoring]"
+# (the ticket shorthand "VerifyNoCriticalAlerts" is kept as a defensive alias).
 ALERT_MARKERS = (
-    "should not have unexpected critical alerts firing",
+    "should have no critical alerts firing",
+    "no critical alerts firing",
     "verifynocriticalalerts",
-    "no unexpected critical alerts",
 )
 NOTE = (
-    "Informational check. Target-version only: consumes junit-rosa-e2e.xml from "
-    "the existing rosa-e2e test step (as: rosa-e2e-test). Does not compare "
-    "baseline vs target. Missing JUnit is SKIP. Failed e2e tests are reported "
-    "as FAIL in the report (current e2e quality) but do not fail this job. "
-    "OSD GCP is skipped for OpenShift 5.x (AWS/STS-only). "
-    "Alert monitoring looks for a future VerifyNoCriticalAlerts-style test; "
-    "until that test exists the subsection is SKIP and does not fail the check. "
-    "Check #10 alerts.json is definitions only and is not used here."
+    "Target-version only: consumes junit-rosa-e2e.xml from the existing rosa-e2e "
+    "test step (as: rosa-e2e-test). Does not compare baseline vs target. Missing "
+    "JUnit is SKIP. Ordinary failed e2e tests are reported as FAIL in the report "
+    "(current e2e quality) but do not fail this job. Alert monitoring is a hard "
+    "gate: a present-and-failing VerifyNoCriticalAlerts fails this check (exit 1), "
+    "distinct from other e2e failures; when that test is absent from a JUnit the "
+    "subsection is SKIP and does not fail the check. OSD GCP is skipped for "
+    "OpenShift 5.x (AWS/STS-only). Check #10 alerts.json is definitions only and "
+    "is not used here."
 )
 
 
@@ -257,9 +262,25 @@ def combined_summary(topology_results):
     return summary
 
 
+def alert_gate_topologies(topology_results):
+    """Topologies whose alert-monitoring test is present and failing (hard gate)."""
+    names = []
+    for result in topology_results:
+        if (result.get("alert_monitoring") or {}).get("status") == "FAIL":
+            names.append(result.get("display_name") or result["topology"])
+    return names
+
+
 def overall_result(topology_results, summary):
     if any(result["status"] == "FAIL" for result in topology_results):
         failed = summary.get("failed_display_names") or summary["failed_topologies"]
+        gate = alert_gate_topologies(topology_results)
+        if gate:
+            return "FAIL", (
+                f"critical alerts firing (alert monitoring test failed) on "
+                f"{', '.join(gate)}; {summary['failed_count']} failed test(s) total "
+                f"across {', '.join(failed) or 'target e2e'}"
+            )
         return "FAIL", (
             f"{summary['failed_count']} failed test(s) across {', '.join(failed) or 'target e2e'}"
         )
@@ -273,8 +294,10 @@ def overall_result(topology_results, summary):
         f"{summary['tests']} test(s), {summary['failures']} failure(s) "
         f"({', '.join(summary.get('compared_display_names') or summary['compared_topologies'])})"
     )
-    if summary["alert_monitoring_skip"] and not summary["alert_monitoring_fail"]:
-        message += "; alert monitoring SKIP (test not in rosa-e2e yet)"
+    if summary["alert_monitoring_pass"] and not summary["alert_monitoring_skip"]:
+        message += "; alert monitoring PASS (no critical alerts firing)"
+    elif summary["alert_monitoring_skip"] and not summary["alert_monitoring_fail"]:
+        message += "; alert monitoring SKIP (alert monitoring test absent from JUnit)"
     return "PASS", message
 
 
@@ -289,9 +312,10 @@ Examples:
   %(prog)s --junit /tmp/junit-rosa-e2e.xml --topology hcp --baseline 4.21 --target 4.22
 
 Exit Codes:
-  0 - Successful execution (informational; missing JUnit is SKIP;
-      failed e2e tests are reported but do not fail the job)
-  1 - Execution failure
+  0 - Success. Missing JUnit is SKIP; ordinary failed e2e tests are reported
+      (informational) but do not fail the job; alert monitoring PASS/SKIP.
+  1 - Alert monitoring gate failed (VerifyNoCriticalAlerts present and failing)
+      or execution failure.
         """,
     )
     parser.add_argument("--version", help="Single version to analyze (auto-resolves baseline and target)")
@@ -370,6 +394,10 @@ Exit Codes:
 
     summary = combined_summary(topology_results)
     validation_result, status_message = overall_result(topology_results, summary)
+    # Alert monitoring is a hard gate: a present-and-failing VerifyNoCriticalAlerts
+    # fails the job (exit 1). Ordinary e2e test failures stay informational.
+    alert_gate_failed = summary["alert_monitoring_fail"] > 0
+    gate_topologies = alert_gate_topologies(topology_results)
 
     log_info(f"\nCHECK #{CHECK_NUMBER}: {CHECK_NAME}")
     for result in topology_results:
@@ -386,6 +414,8 @@ Exit Codes:
         "target_minor": target_minor,
         "timestamp": datetime.now().isoformat(),
         "validation_result": validation_result,
+        "alert_gate_failed": alert_gate_failed,
+        "alert_gate_topologies": gate_topologies,
         "topologies": topology_results,
         "summary": summary,
         "error_message": status_message,
@@ -410,34 +440,50 @@ Exit Codes:
         log_info("Skipping HTML reports (full report will be generated)")
 
     log_success("=" * 60)
-    if validation_result == "SKIP":
+    if alert_gate_failed:
+        log_error(f"CHECK #{CHECK_NUMBER}: {CHECK_NAME} [FAIL] (alert monitoring gate; fails the job)")
+        log_error(f"  {status_message}")
+        for result in topology_results:
+            alert = result.get("alert_monitoring") or {}
+            if alert.get("status") == "FAIL":
+                for name in alert.get("failed_tests") or [alert.get("test_name")]:
+                    log_error(f"    • {result['topology']}: critical alerts firing — {name}")
+    elif validation_result == "SKIP":
         log_warning(f"CHECK #{CHECK_NUMBER}: {CHECK_NAME} [SKIP]")
         log_warning(f"  {status_message}")
     elif validation_result == "FAIL":
-        log_warning(f"CHECK #{CHECK_NUMBER}: {CHECK_NAME} [FAIL] (informational; does not fail the job)")
+        log_warning(f"CHECK #{CHECK_NUMBER}: {CHECK_NAME} [FAIL] (e2e test quality; informational, does not fail the job)")
         log_warning(f"  {status_message}")
         for result in topology_results:
             for case in result.get("failed_cases") or []:
                 log_warning(f"    • {result['topology']}: {case['name']}")
         log_success(f"✅ PASSED - {CHECK_NAME} analysis complete (informational)")
     else:
-        log_success(f"✓ VALIDATION PASSED - {CHECK_NAME} (Informational)")
-        log_success(f"CHECK #{CHECK_NUMBER}: {CHECK_NAME} [PASS - Info]")
+        log_success(f"✓ VALIDATION PASSED - {CHECK_NAME}")
+        log_success(f"CHECK #{CHECK_NUMBER}: {CHECK_NAME} [PASS]")
         log_success(f"  {status_message}")
         skipped = [result for result in topology_results if result["status"] == "SKIP"]
         if skipped:
             log_warning(f"  Skipped topologies: {', '.join(r.get('display_name') or r['topology'] for r in skipped)}")
-        log_success(f"✅ PASSED - {CHECK_NAME} analysis complete (informational)")
+        log_success(f"✅ PASSED - {CHECK_NAME} analysis complete")
 
-    # Report FAIL stays in HTML/JSON for e2e quality. Status file uses WARNING
-    # so exit_code is 0 and the orchestrator does not treat this as a job failure.
-    status_for_orchestrator = "WARNING" if validation_result == "FAIL" else validation_result
+    # Alert monitoring is a hard gate → status FAIL + exit 1 fail the job.
+    # Ordinary e2e test FAIL stays informational: status WARNING keeps exit 0 so
+    # the orchestrator does not treat e2e quality as a job failure. The HTML/JSON
+    # report still carries the FAIL detail for e2e quality either way.
+    if alert_gate_failed:
+        status_for_orchestrator = "FAIL"
+    elif validation_result == "FAIL":
+        status_for_orchestrator = "WARNING"
+    else:
+        status_for_orchestrator = validation_result
     generate_status_report(
         check_number=CHECK_NUMBER,
         check_name=CHECK_NAME,
         status=status_for_orchestrator,
         details={
             "message": status_message,
+            "alert_gate_failed": alert_gate_failed,
             "differences_count": (
                 max(summary["failed_count"], 1) if validation_result == "FAIL"
                 else summary["failed_count"]
@@ -448,7 +494,7 @@ Exit Codes:
         },
         report_dir=args.report_dir,
     )
-    sys.exit(0)
+    sys.exit(1 if alert_gate_failed else 0)
 
 
 if __name__ == "__main__":

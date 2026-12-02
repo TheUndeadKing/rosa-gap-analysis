@@ -493,7 +493,10 @@ main() {
         ["api-resources"]="informational"
         ["critical-alerts"]="informational"
         ["cluster-install"]="informational"
-        ["e2e-validation"]="informational"
+        # Hybrid: e2e test quality is informational (exit 0 / WARNING), but the
+        # alert-monitoring gate (VerifyNoCriticalAlerts) fails the job (exit 1).
+        # Treated as standard so a gate failure renders as FAIL, not ERROR.
+        ["e2e-validation"]="standard"
         ["upgrade-e2e"]="standard"
         ["release-notes"]="informational"
         ["feature-gates"]="informational"

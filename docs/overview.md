@@ -36,7 +36,7 @@ Identifies changes between OpenShift versions through 13 validation checks:
 - **Check 11:** Cluster Install and Delete Validation - Compares live ClusterOperator/node install health from rosa-e2e post-phase snapshots (HCP, Classic, and OSD GCP; OSD GCP skipped for 5.x; informational; SKIP if snapshots are missing). Delete-duration metrics are not in the snapshot yet.
 
 **Check 12: Target E2E Validation and alert monitoring (Informational)**
-- **Check 12:** Target E2E Validation and alert monitoring - Consumes target-version rosa-e2e JUnit from HCP, Classic, and OSD GCP. Failed tests are reported as FAIL in the report and do not fail the job. Missing JUnit is SKIP. OSD GCP is skipped for OpenShift 5.x. Alert monitoring is SKIP until VerifyNoCriticalAlerts exists in rosa-e2e.
+- **Check 12:** Target E2E Validation and alert monitoring - Consumes target-version rosa-e2e JUnit from HCP, Classic, and OSD GCP. Ordinary failed tests are reported as FAIL in the report and do not fail the job. Missing JUnit is SKIP. OSD GCP is skipped for OpenShift 5.x. Alert monitoring is a hard gate: a present-and-failing `VerifyNoCriticalAlerts` fails the check (exit 1); when the test is absent from a JUnit the subsection is SKIP and does not fail the check.
 
 **Check 13: Upgrade Validation from Y-1 to Y with E2E Tests**
 - **Check 13:** Upgrade Validation from Y-1 to Y with E2E Tests - Consumes rosa-e2e HCP, Classic, and OSD GCP Y-1 upgrade periodics. Failed post-upgrade e2e or unhealthy ClusterOperators FAIL. Duration comes from upgrade-metrics.json or finished.json. Missing JUnit is SKIP.

@@ -60,9 +60,9 @@ Automatically analyzes all of:
    - Critical Alerts Diff Validation (Check #10)
    - Cluster Install and Delete Validation (Check #11)
 
-7. **Target E2E Validation and alert monitoring (Check #12, informational)**
-   - Target-version rosa-e2e JUnit (failed tests are reported; they do not fail the job)
-   - Alert monitoring SKIP until VerifyNoCriticalAlerts exists in rosa-e2e
+7. **Target E2E Validation and alert monitoring (Check #12, hybrid)**
+   - Target-version rosa-e2e JUnit (ordinary failed tests are reported; they do not fail the job)
+   - Alert monitoring is a hard gate: present-and-failing `VerifyNoCriticalAlerts` → FAIL (exit 1); absent → SKIP
 
 8. **Upgrade Validation from Y-1 to Y with E2E Tests (Check #13)**
    - Post-upgrade JUnit from rosa-e2e HCP, Classic, and OSD GCP Y-1 upgrade periodics

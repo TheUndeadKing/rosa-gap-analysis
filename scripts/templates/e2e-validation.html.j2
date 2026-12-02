@@ -30,13 +30,15 @@
             <p><strong>Baseline Version:</strong> <code>{{ baseline }}</code> (not consumed; target-only check)</p>
             <p><strong>Target Version:</strong> <code>{{ target }}</code></p>
             <p><strong>Source:</strong> <code>junit-rosa-e2e.xml</code> from Prow GCS (<code>as: rosa-e2e-test</code>)</p>
-            <p><strong>Result:</strong> {{ validation_result }} (informational)</p>
+            <p><strong>Result:</strong> {{ validation_result }}{% if alert_gate_failed %} (alert-monitoring gate FAILED — fails the job){% else %} (e2e quality informational; alert monitoring gated){% endif %}</p>
         </div>
         <p class="note">{{ note }}</p>
         {% include '_topology_coverage.html.j2' %}
 
-        {% if validation_result == 'FAIL' %}
-        <div class="fail"><strong>Failed (informational):</strong> target e2e and/or alert monitoring reported failures. This does not fail the gap-analysis job.</div>
+        {% if alert_gate_failed %}
+        <div class="fail"><strong>Alert monitoring gate FAILED:</strong> <code>VerifyNoCriticalAlerts</code> is present and failing{% if alert_gate_topologies %} ({{ alert_gate_topologies | join(', ') }}){% endif %}. Check #12 exits 1 and fails the gap-analysis job. Ordinary e2e test failures (below) are informational and do not fail the job.</div>
+        {% elif validation_result == 'FAIL' %}
+        <div class="fail"><strong>Failed (informational):</strong> target e2e reported failures. Alert monitoring is PASS or SKIP (no gate failure), so this does not fail the gap-analysis job.</div>
         {% elif validation_result == 'SKIP' %}
         <div class="skip"><strong>Skipped:</strong> no target e2e JUnit was available for the requested topologies.</div>
         {% else %}

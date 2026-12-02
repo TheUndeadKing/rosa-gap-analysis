@@ -24,7 +24,7 @@ Read these rules first:
 | 9 | `gap-api-resources.py` | `api-resources` | Informational; SKIP if no snapshot |
 | 10 | `gap-critical-alerts.py` | `critical-alerts` | Informational; SKIP if no snapshot |
 | 11 | `gap-cluster-install.py` | `cluster-install` | Informational; SKIP if no snapshot |
-| 12 | `gap-e2e-validation.py` | `e2e-validation` | Informational; report FAIL does not fail job |
+| 12 | `gap-e2e-validation.py` | `e2e-validation` | Hybrid: e2e quality informational (report FAIL does not fail job); alert-monitoring `VerifyNoCriticalAlerts` FAIL → exit 1 |
 | 13 | `gap-upgrade-e2e.py` | `upgrade-e2e` | FAIL → exit 1 |
 | 14 | `gap-release-notes-fleet-risk.py` | `release-notes` | Informational; SKIP if notes unavailable |
 
@@ -156,7 +156,7 @@ I've detected a new gap script. Let me orchestrate all the related changes.
 
 1. **Feature Gates (check #8) ALWAYS runs last** in `gap-all.sh` — even when new scripts are added (new checks run before it)
 2. **Check numbers are globally sequential** — next new check is **#15** (after current 1–14)
-3. **Informational checks (#8–#12)** must not exit 1 on validation FAIL/SKIP; check #12 uses `status-check` status `WARNING` when e2e tests fail
+3. **Informational checks (#8–#11)** must not exit 1 on validation FAIL/SKIP. **Check #12 is hybrid**: ordinary e2e test FAIL stays informational (`status-check` status `WARNING`, exit 0), but a present-and-failing `VerifyNoCriticalAlerts` alert-monitoring test is a hard gate (`status-check` status `FAIL`, exit 1). Absent alert-monitoring test → SKIP (no FAIL)
 4. **Standard checks (#1–#7, #13)** exit 1 on validation FAIL
 5. **Execution errors** on any script (including informational) exit 1 and fail `gap-all.sh`
 
@@ -432,7 +432,7 @@ Before committing changes involving gap scripts:
 ❌ **Don't** add scripts after feature gates in gap-all.sh - violates ordering rule
 ❌ **Don't** forget to update generate-combined-report.py - combined report will be incomplete
 ❌ **Don't** use different template variable names - breaks consistency
-❌ **Don't** exit 1 for informational **validation** results (checks #8–#12) — creates false CI failures
+❌ **Don't** exit 1 for informational **validation** results (checks #8–#11, and ordinary e2e test FAIL in #12) — creates false CI failures. (Exception: check #12's `VerifyNoCriticalAlerts` alert-monitoring gate *does* exit 1 by design.)
 ❌ **Don't** use `--steps ocp-gate` — valid step name is `ocp`
 
 ## Quick Reference Commands
