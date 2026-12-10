@@ -460,7 +460,8 @@ TNF is a bare-metal/edge topology (pacemaker + fencing/STONITH, two control-plan
 - Ordinary failed e2e tests are reported as FAIL in the HTML/JSON report and do **not** fail the job (status-check `WARNING`, exit 0)
 - Alert monitoring **FAIL** (the `VerifyNoCriticalAlerts` test is present and failed) fails the check — status-check `FAIL`, **exit 1** — distinct from ordinary e2e failures
 - Alert monitoring test **absent** from a JUnit → subsection SKIP; does not fail the check (covers older JUnit / jobs not yet running it)
-- Alert monitoring test **present and passing** → subsection PASS (not SKIP)
+- Alert monitoring test **present but Ginkgo-skipped** (did not actually run) → subsection SKIP, not PASS
+- Alert monitoring test **present and passed** (actually ran) → subsection PASS
 - SKIP when JUnit is missing for a topology
 - OSD GCP is skipped for OpenShift 5.x (AWS/STS-only)
 

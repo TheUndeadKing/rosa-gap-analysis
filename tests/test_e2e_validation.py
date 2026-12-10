@@ -57,6 +57,17 @@ def test_is_alert_test_ignores_ordinary_tests():
     assert e2e.is_alert_test(None) is False
 
 
+def test_is_alert_test_ignores_short_phrase_substring():
+    # ALERT_MARKERS must be specific enough that an unrelated spec merely containing
+    # the shorthand "no critical alerts firing" does NOT trip the hard gate.
+    assert (
+        e2e.is_alert_test(
+            "operator logs should include no critical alerts firing in the sample"
+        )
+        is False
+    )
+
+
 # ---- alert_monitoring_from_cases --------------------------------------------
 
 
@@ -78,6 +89,27 @@ def test_alert_monitoring_absent_is_skip():
     cases = e2e.parse_junit(_junit(alert_case=None))["cases"]
     alert = e2e.alert_monitoring_from_cases(cases)
     assert alert["status"] == "SKIP"
+
+
+def test_alert_monitoring_present_but_ginkgo_skipped_is_skip():
+    # Present in the suite but Ginkgo-skipped (did not run) → SKIP, not PASS.
+    junit = (
+        '<testsuite name="ROSA E2E Tests" tests="1" failures="0" errors="0" skipped="1">'
+        f'<testcase name="{REAL_ALERT_TEST}" classname="ROSA E2E Tests">'
+        '<skipped message="skipped on this platform"/></testcase>'
+        "</testsuite>"
+    )
+    cases = e2e.parse_junit(junit)["cases"]
+    alert = e2e.alert_monitoring_from_cases(cases)
+    assert alert["status"] == "SKIP"
+
+
+def test_alert_monitoring_failure_message_is_captured():
+    cases = e2e.parse_junit(_junit(alert_case="fail"))["cases"]
+    alert = e2e.alert_monitoring_from_cases(cases)
+    assert alert["status"] == "FAIL"
+    assert alert["failure_messages"]
+    assert "critical alerts firing" in alert["failure_messages"][0]
 
 
 # ---- topology evaluation + hard gate ----------------------------------------

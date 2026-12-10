@@ -35,10 +35,12 @@ ALERT_NOT_PRESENT_REASON = (
 #   "ROSA Cluster Monitoring should have no critical alerts firing
 #    [Importance:Critical, Positivity:Positive, Platform:HCP, Platform:Classic,
 #    Platform:OSD-GCP, Area:Monitoring]"
-# (the ticket shorthand "VerifyNoCriticalAlerts" is kept as a defensive alias).
+# is_alert_test() is a substring match, so markers must be specific enough not to
+# catch unrelated specs (e.g. a shorter "no critical alerts firing" would also
+# match "operator logs should include no critical alerts firing in the sample").
+# The ticket shorthand "VerifyNoCriticalAlerts" is kept as a defensive alias.
 ALERT_MARKERS = (
     "should have no critical alerts firing",
-    "no critical alerts firing",
     "verifynocriticalalerts",
 )
 NOTE = (
@@ -52,6 +54,15 @@ NOTE = (
     "OpenShift 5.x (AWS/STS-only). Check #10 alerts.json is definitions only and "
     "is not used here."
 )
+
+
+def _short_message(message, limit=160):
+    """First non-empty line of a failure message, truncated for log/status use."""
+    for line in (message or "").strip().splitlines():
+        line = line.strip()
+        if line:
+            return (line[:limit] + "…") if len(line) > limit else line
+    return ""
 
 
 def _local_tag(tag):
@@ -146,19 +157,26 @@ def alert_monitoring_from_cases(cases):
     if not alert_cases:
         return empty_alert_monitoring()
     failed = [case for case in alert_cases if case["status"] == "FAIL"]
-    names = [case["name"] for case in alert_cases]
     if failed:
         return {
             "status": "FAIL",
             "test_name": failed[0]["name"],
             "skip_reason": "",
             "failed_tests": [case["name"] for case in failed],
+            "failure_messages": [case.get("message") or "" for case in failed],
         }
+    ran = [case for case in alert_cases if case["status"] == "PASS"]
+    if not ran:
+        # The spec is present but every matched case was Ginkgo-skipped, so it
+        # did not actually run — treat as not executed (SKIP), not as a pass.
+        return empty_alert_monitoring(
+            "alert monitoring test present but skipped (did not run) in this JUnit"
+        )
     return {
         "status": "PASS",
-        "test_name": names[0],
+        "test_name": ran[0]["name"],
         "skip_reason": "",
-        "matched_tests": names,
+        "matched_tests": [case["name"] for case in ran],
     }
 
 
@@ -276,9 +294,17 @@ def overall_result(topology_results, summary):
         failed = summary.get("failed_display_names") or summary["failed_topologies"]
         gate = alert_gate_topologies(topology_results)
         if gate:
+            details = []
+            for result in topology_results:
+                alert = result.get("alert_monitoring") or {}
+                if alert.get("status") != "FAIL":
+                    continue
+                name = result.get("display_name") or result["topology"]
+                reason = _short_message((alert.get("failure_messages") or [""])[0])
+                details.append(f"{name} ({reason})" if reason else name)
             return "FAIL", (
-                f"critical alerts firing (alert monitoring test failed) on "
-                f"{', '.join(gate)}; {summary['failed_count']} failed test(s) total "
+                f"alert monitoring test failed on {'; '.join(details)}; "
+                f"{summary['failed_count']} failed test(s) total "
                 f"across {', '.join(failed) or 'target e2e'}"
             )
         return "FAIL", (
@@ -294,10 +320,26 @@ def overall_result(topology_results, summary):
         f"{summary['tests']} test(s), {summary['failures']} failure(s) "
         f"({', '.join(summary.get('compared_display_names') or summary['compared_topologies'])})"
     )
-    if summary["alert_monitoring_pass"] and not summary["alert_monitoring_skip"]:
-        message += "; alert monitoring PASS (no critical alerts firing)"
-    elif summary["alert_monitoring_skip"] and not summary["alert_monitoring_fail"]:
-        message += "; alert monitoring SKIP (alert monitoring test absent from JUnit)"
+    passed_alert = [
+        result.get("display_name") or result["topology"]
+        for result in compared
+        if (result.get("alert_monitoring") or {}).get("status") == "PASS"
+    ]
+    skipped_alert = [
+        result.get("display_name") or result["topology"]
+        for result in compared
+        if (result.get("alert_monitoring") or {}).get("status") == "SKIP"
+    ]
+    if passed_alert:
+        note = f"alert monitoring PASS (no critical alerts firing) on {', '.join(passed_alert)}"
+        if skipped_alert:
+            note += f"; SKIP (test absent from JUnit) on {', '.join(skipped_alert)}"
+        message += f"; {note}"
+    elif skipped_alert:
+        message += (
+            "; alert monitoring SKIP (test absent from JUnit) on "
+            f"{', '.join(skipped_alert)}"
+        )
     return "PASS", message
 
 
@@ -444,10 +486,23 @@ Exit Codes:
         log_error(f"CHECK #{CHECK_NUMBER}: {CHECK_NAME} [FAIL] (alert monitoring gate; fails the job)")
         log_error(f"  {status_message}")
         for result in topology_results:
+            topology = result.get("display_name") or result["topology"]
             alert = result.get("alert_monitoring") or {}
             if alert.get("status") == "FAIL":
-                for name in alert.get("failed_tests") or [alert.get("test_name")]:
-                    log_error(f"    • {result['topology']}: critical alerts firing — {name}")
+                names = alert.get("failed_tests") or [alert.get("test_name")]
+                messages = alert.get("failure_messages") or []
+                for idx, name in enumerate(names):
+                    reason = _short_message(messages[idx]) if idx < len(messages) else ""
+                    suffix = f": {reason}" if reason else ""
+                    log_error(
+                        f"    • {topology}: alert monitoring test failed — {name}{suffix}"
+                    )
+            # Ordinary (non-alert) failures stay informational but must still show in
+            # the CI log — otherwise only the alert spec would ever be printed.
+            for case in result.get("failed_cases") or []:
+                if is_alert_test(case["name"]):
+                    continue
+                log_warning(f"    • {topology}: failed test (informational) — {case['name']}")
     elif validation_result == "SKIP":
         log_warning(f"CHECK #{CHECK_NUMBER}: {CHECK_NAME} [SKIP]")
         log_warning(f"  {status_message}")
