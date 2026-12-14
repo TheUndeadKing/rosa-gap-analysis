@@ -28,6 +28,10 @@
 #   patterns            1-N regexes; rule fires if ANY matches (case-insensitive)
 #   topologies          [] = all; else subset of
 #                       [HCP, Classic, "OSD GCP", "OSD AWS"]
+#   applies_to          minors the risk is present on (introduced-version and
+#                       newer). The scanner reports only the intersection with
+#                       the live fleet, annotated with per-minor cluster counts;
+#                       a minor with no clusters is dropped.
 #   recommended_action  ack | mcc-change | sop | fleet-comms | no-op
 #   explanation         why it is a ROSA/OSD fleet risk
 # Documentation-only (ignored by the scanner, kept for auditability):
@@ -41,6 +45,7 @@ rules:
   # ───────────────────────── default-cr-conflict ─────────────────────────
 
   - id: cluster-image-policy-default
+    applies_to: ["4.21", "4.22", "5.0"]
     risk_type: default-cr-conflict
     title: "Default `openshift` ClusterImagePolicy collides with managed/customer CIP"
     severity: high
@@ -63,6 +68,7 @@ rules:
       - "4.17 §1.6.10 OCPBUGS-36344 (CIP rewrites /etc/containers/registries.d - precursor)"
 
   - id: default-networkpolicy-reserved-namespace
+    applies_to: ["4.22", "5.0"]
     risk_type: default-cr-conflict
     title: "Default deny-all NetworkPolicy in openshift-* namespaces blocks pods"
     severity: high
@@ -85,6 +91,7 @@ rules:
       - "4.22 §1.3.11 Networking; §1.3.3 Cluster Version Operator"
 
   - id: olm-v1-default-catalogs
+    applies_to: ["4.18", "4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: default-cr-conflict
     title: "OLM v1 enabled by default adds default ClusterCatalog CRs"
     severity: medium
@@ -105,6 +112,7 @@ rules:
       - "4.18 §1.3.4.1 Operator Lifecycle Manager (OLM) v1 (GA)"
 
   - id: new-default-sccs
+    applies_to: ["4.20", "4.21", "4.22", "5.0"]
     risk_type: default-cr-conflict
     title: "New default SecurityContextConstraints added (reserved names)"
     severity: medium
@@ -124,6 +132,7 @@ rules:
   # ──────────────────────── signature-requirement ────────────────────────
 
   - id: sigstore-signature-verification
+    applies_to: ["4.21", "4.22", "5.0"]
     risk_type: signature-requirement
     title: "Default sigstore/CRI-O signature verification breaks unsigned/mirrored pulls"
     severity: high
@@ -149,6 +158,7 @@ rules:
       - "4.22 OCPBUGS-122961 (RHCOS pivot `rpm-ostree rebase` signature error)"
 
   - id: disconnected-mirror-oci-signature-requirement
+    applies_to: ["4.21", "4.22", "5.0"]
     risk_type: signature-requirement
     title: "Disconnected upgrade requires mirrored Sigstore signatures + OCI registry"
     severity: high
@@ -169,6 +179,7 @@ rules:
       - "4.20 §1.9 Asynchronous errata (OCPBUGS-73884 MCO guard)"
 
   - id: sha1-certificate-rejection
+    applies_to: ["4.16", "4.17", "4.18", "4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: signature-requirement
     title: "SHA-1 certificates rejected by HAProxy break existing routes"
     severity: high
@@ -186,6 +197,7 @@ rules:
       - "4.16 §1.4.2 SHA-1 certificates no longer supported for use with HAProxy"
 
   - id: kubelet-secret-pulled-images
+    applies_to: ["4.22", "5.0"]
     risk_type: signature-requirement
     title: "KubeletEnsureSecretPulledImages default re-auth can fail cached-image pods"
     severity: medium
@@ -206,6 +218,7 @@ rules:
   # ──────────────────────────── upgrade-blocker ───────────────────────────
 
   - id: upgradeable-false-condition
+    applies_to: ["4.16", "4.17", "4.18", "4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: upgrade-blocker
     title: "New Upgradeable=False condition can block fleet upgrades"
     severity: high
@@ -228,6 +241,7 @@ rules:
       - "4.21 default CIP conflict; 4.22 boot-image skew; 5.0 SELinux readiness"
 
   - id: admin-ack-kube-api-removal-gate
+    applies_to: ["4.16", "4.19", "4.20"]
     risk_type: admin-ack-gap
     title: "Required administrator acknowledgment gates the minor upgrade"
     severity: high
@@ -244,11 +258,14 @@ rules:
       admin-acks ConfigMap (4.15->4.16 k8s 1.29, 4.18->4.19 k8s 1.32, 4.19->4.20).
       For ROSA/OSD this ack must be pre-staged by SRE in managed-cluster-config
       (deploy/osd-cluster-acks/ocp/<minor>) -- this repo's CHECK #5. A missing ack
-      blocks the whole fleet's upgrade.
+      blocks the whole fleet's upgrade. NOTE: this rule only detects that the
+      notes mention an acknowledgement; it does not read the ack file. CHECK #5 is
+      authoritative -- confirm the ack is actually missing before creating one.
     provenance:
       - "4.16 §1.3.2.9 (4.15->4.16); 4.19 §1.3.11.11 (4.18->4.19); 4.20 §1.3 (4.19->4.20)"
 
   - id: removed-kubernetes-api
+    applies_to: ["4.16", "4.19", "4.20"]
     risk_type: upgrade-blocker
     title: "Removed Kubernetes APIs block upgrade until manifests migrate"
     severity: high
@@ -270,6 +287,7 @@ rules:
       - "4.16 §1.5.14.10; 4.19 §1.5.13.3; 4.20 §1.5.12 Removed Kubernetes APIs"
 
   - id: future-kubernetes-api-removal-notice
+    applies_to: ["4.18"]
     risk_type: upgrade-blocker
     title: "Advance notice that the next minor removes Kubernetes APIs"
     severity: medium
@@ -288,6 +306,7 @@ rules:
       - "4.18 §1.5.15.1 Future Kubernetes API removals"
 
   - id: cgroup-v1-removed
+    applies_to: ["4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: upgrade-blocker
     title: "cgroup v1 removed; clusters must move to cgroup v2 before upgrade"
     severity: high
@@ -304,6 +323,7 @@ rules:
       - "4.19 §1.5.13.1 cgroup v1 has been removed"
 
   - id: network-plugin-removed
+    applies_to: ["4.17", "4.18", "4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: upgrade-blocker
     title: "OpenShift SDN removed; OVN-Kubernetes migration required to upgrade"
     severity: high
@@ -324,6 +344,7 @@ rules:
       - "4.16 §1.3.9.4; 4.17 §1.5.13.2; 4.18 §1.5.6"
 
   - id: selinux-mount-readiness-gate
+    applies_to: ["4.20", "4.21", "4.22", "5.0"]
     risk_type: upgrade-blocker
     title: "SELinux mount-option default gates the next upgrade (readiness alert)"
     severity: high
@@ -344,6 +365,7 @@ rules:
       - "4.20 §1.3.23 Storage; 5.0 §1.3.17 Storage (upcoming SELinux mount default)"
 
   - id: boot-image-management-default-ack
+    applies_to: ["4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: admin-ack-gap
     title: "Default boot-image management requires acknowledge/opt-out before upgrade"
     severity: medium
@@ -362,6 +384,7 @@ rules:
       - "4.19 §1.3.12.3 (GCP/AWS); 4.22 §1.3.9 (Azure/vSphere)"
 
   - id: haproxy-version-preflight-block
+    applies_to: ["5.0"]
     risk_type: upgrade-blocker
     title: "Pinned unsupported spec.haproxyVersion preflight blocks cluster update"
     severity: low
@@ -379,6 +402,7 @@ rules:
       - "5.0 §1.3.8 Networking (selectable HAProxy versions)"
 
   - id: package-based-rhel-removed
+    applies_to: ["4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: upgrade-blocker
     title: "Package-based RHEL compute nodes removed before upgrade"
     severity: low
@@ -395,6 +419,7 @@ rules:
       - "4.19 §1.5.13.2 Package-based RHEL compute machines"
 
   - id: monitoring-api-removed
+    applies_to: ["4.17", "4.18", "4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: upgrade-blocker
     title: "Alertmanager v1 API removed; integrations calling it break"
     severity: low
@@ -412,6 +437,7 @@ rules:
       - "4.17 §1.5.13.4 / §1.5.6 Monitoring"
 
   - id: eus-cert-manager-image-based-upgrade-unsupported
+    applies_to: ["4.22", "5.0"]
     risk_type: upgrade-blocker
     title: "EUS-to-EUS image-based upgrade unsupported with cert-manager installed"
     severity: medium
@@ -431,6 +457,7 @@ rules:
   # ─────────────────────── version-skew-enforcement ───────────────────────
 
   - id: boot-image-skew-enforcement
+    applies_to: ["4.22", "5.0"]
     risk_type: version-skew-enforcement
     title: "Boot-image skew enforcement blocks updates on stale boot images"
     severity: high
@@ -448,6 +475,7 @@ rules:
       - "4.22 §1.3.9 Machine Config Operator"
 
   - id: prometheus-v3-default
+    applies_to: ["4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: version-skew-enforcement
     title: "Default Prometheus v2->v3 can break alerting/recording rules"
     severity: medium
@@ -467,6 +495,7 @@ rules:
       - "4.19 §1.3.14.3 Prometheus v3 upgrade"
 
   - id: haproxy-router-default-validation
+    applies_to: ["5.0"]
     risk_type: version-skew-enforcement
     title: "Default router HAProxy 3.2.22 tightens request validation"
     severity: medium
@@ -485,6 +514,7 @@ rules:
       - "5.0 §1.3.8 Networking (HAProxy 3.2.22)"
 
   - id: runc-deprecated-crun-required
+    applies_to: ["5.0"]
     risk_type: version-skew-enforcement
     title: "runC deprecated; nodes need crun to update to RHCOS 10.2"
     severity: medium
@@ -503,6 +533,7 @@ rules:
       - "5.0 §1.3.12 RHCOS (RHEL 10.2)"
 
   - id: nlb-aws-proxy-protocol-v2
+    applies_to: ["5.0"]
     risk_type: version-skew-enforcement
     title: "AWS NLB default PROXY protocol v2 changes client-IP preservation"
     severity: medium
@@ -522,6 +553,7 @@ rules:
       - "5.0 Fixed issues - Networking (OCPBUGS-63219)"
 
   - id: numa-secondary-scheduler-image-validation
+    applies_to: ["5.0"]
     risk_type: version-skew-enforcement
     title: "NUMA Resources Operator validates secondary scheduler image on upgrade"
     severity: low
@@ -540,6 +572,7 @@ rules:
       - "5.0 Notable technical changes - NUMA Resources Operator"
 
   - id: aws-nlb-type-annotation-immutable
+    applies_to: ["4.22", "5.0"]
     risk_type: version-skew-enforcement
     title: "AWS NLB type annotation is immutable; changing LB type recreates service"
     severity: low
@@ -556,6 +589,7 @@ rules:
       - "4.22 Networking (immutable AWS NLB type annotation)"
 
   - id: mco-certificate-rotation
+    applies_to: ["4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: version-skew-enforcement
     title: "MCS CA relocated; immediate certificate rotation on update"
     severity: low
@@ -575,6 +609,7 @@ rules:
   # ───────────────────────── default-behavior-change ──────────────────────
 
   - id: legacy-sa-token-secrets-removed
+    applies_to: ["4.16", "4.17", "4.18", "4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: default-behavior-change
     title: "Legacy service-account token secrets no longer auto-generated"
     severity: medium
@@ -592,6 +627,7 @@ rules:
       - "4.16 §1.4.7 Legacy service account API token secrets"
 
   - id: monitoring-component-removed
+    applies_to: ["4.16", "4.17", "4.18", "4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: default-behavior-change
     title: "prometheus-adapter / dedicatedServiceMonitors removed from monitoring"
     severity: medium
@@ -610,6 +646,7 @@ rules:
       - "4.16 §1.5.14.5 / §1.5.14.6"
 
   - id: gce-pd-topology-rejection
+    applies_to: ["4.17", "4.18", "4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: default-behavior-change
     title: "In-tree GCE PD PVs without topology rejected after upgrade"
     severity: medium
@@ -628,6 +665,7 @@ rules:
       - "4.17 §1.5.12.3 kube-apiserver no longer gets a valid cloud configuration"
 
   - id: tls12-rsa-cipher-removed
+    applies_to: ["4.17", "4.18", "4.19", "4.20", "4.21", "4.22", "5.0"]
     risk_type: default-behavior-change
     title: "TLS 1.2 RSA cipher suites removed from custom TLS profiles"
     severity: low

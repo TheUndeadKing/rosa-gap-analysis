@@ -12,12 +12,21 @@ How it works (no AI / LLM):
     - Overlays the live ROSA/OSD fleet (OCM) so each finding is mapped to the
       versions/topologies still running.
 
-Scope / limitation:
-    The catalog catches KNOWN risk classes deterministically and reproducibly,
-    with zero false CI failures. It does NOT "comprehend" novel release-note
-    prose the way an LLM would -- absence of findings means "no catalogued risk
-    matched", not "no risk". Teach the scanner a new class by adding a rule to
-    the YAML catalog; no code change is needed.
+Scope / limitation (important):
+    This is a KEYWORD/PHRASE HIGHLIGHTER. It only matches wording already listed
+    in the catalog, so it cannot discover a genuinely new risk on its own. A new
+    default object (e.g. a ClusterImagePolicy) phrased differently from the
+    catalog -- or one that never appears in the prose at all -- is invisible
+    here, but it IS visible in the release payload via `oc adm release extract`.
+    A payload diff for new default objects is a SEPARATE check, not this tool.
+    A no-match result therefore means "no catalogued phrase matched", not "no
+    risk". Teach the scanner a new phrase by adding a rule to the YAML catalog
+    (no code change needed).
+
+    The admin-ack rules only detect that the notes mention an acknowledgement;
+    they do NOT read the ack file. CHECK #5 (gap-ocp-gate-ack.py) is the
+    authoritative check for whether the ack exists -- confirm there before
+    acting, since the ack may already be in place.
 
 Prerequisites:
     # Install Python dependencies
@@ -181,14 +190,30 @@ def fetch_release_notes_https(version):
         for h in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
         if h.get_text(strip=True)
     }
+    title_text = soup.title.get_text(' ', strip=True).lower() if soup.title else ''
 
     # Get text content
     text = soup.get_text(separator='\n', strip=True)
 
-    # Require a release-notes marker so a generic error/landing page is rejected.
-    if 'release notes' not in text.lower():
+    # Reject pages that are not the DETAILED release notes. A docs hub/landing
+    # page (e.g. the 5.0 URL started serving one) contains the words "release
+    # notes" incidentally but none of the real content, which would produce
+    # misleading findings. Require the title to say "release notes", or at least
+    # two characteristic detailed-notes section headings to be present.
+    lower = text.lower()
+    section_markers = (
+        'new features and enhancements',
+        'deprecated and removed',
+        'bug fixes',
+        'technology preview features',
+        'known issues',
+    )
+    marker_hits = sum(1 for mk in section_markers if mk in lower)
+    if 'release notes' not in title_text and marker_hits < 2:
         raise RuntimeError(
-            "Fetched page does not look like OCP release notes (marker not found)"
+            "Fetched page does not look like detailed OCP release notes "
+            f"(title={title_text!r}, section markers found={marker_hits}); "
+            "the docs URL may be serving a hub/landing page"
         )
 
     log_success(f"Fetched {len(text)} characters of release notes")
@@ -539,12 +564,47 @@ def _best_match(text, regexes, spans, starts):
     return best
 
 
+def _affected_versions(rule_applies, fleet_versions, counts_by_minor, minor):
+    """Report the minors a rule applies to that the fleet actually runs.
+
+    - Live fleet known: intersect the rule's applies_to with the fleet minors
+      (all fleet minors if the rule declares none), sort, and annotate each with
+      its cluster count ("4.21 (1,234 clusters)"). Minors with no clusters are
+      dropped by the intersection.
+    - Fleet unknown: fall back to the rule's applies_to (un-annotated), or the
+      scanned minor if the rule declares none.
+    """
+    if fleet_versions:
+        overlap = sorted(
+            (v for v in fleet_versions if not rule_applies or v in rule_applies),
+            key=version_sort_key,
+        )
+        if not overlap:
+            return ['(no clusters on applicable versions)']
+        out = []
+        for v in overlap:
+            count = counts_by_minor.get(v)
+            out.append(f"{v} ({count:,} clusters)" if isinstance(count, int) else v)
+        return out
+    return list(rule_applies) if rule_applies else [minor]
+
+
+def _affected_topologies(rule_topologies, fleet_topologies):
+    """Refine a rule's topologies to the ones the fleet actually runs."""
+    if rule_topologies and fleet_topologies:
+        return [t for t in rule_topologies if t in fleet_topologies] or rule_topologies
+    if rule_topologies:
+        return rule_topologies
+    return list(fleet_topologies)
+
+
 def analyze_release_notes(text, heading_set, compiled_rules, fleet_data, version):
     """Deterministically scan release-notes text against the risk-rule catalog.
 
-    A rule fires when ANY of its patterns matches (case-insensitive). The first
-    match provides the source quote and nearest section heading; the fleet
-    overlay provides affected versions/topologies.
+    A rule fires when ANY of its patterns matches (case-insensitive). The best
+    match provides the source quote and nearest section heading. Each finding's
+    affected versions are the rule's applies_to intersected with the live fleet
+    (annotated with cluster counts); topologies are refined to the fleet.
 
     Returns:
         dict: {findings, metadata, analysis_completed, rules_evaluated}
@@ -555,6 +615,7 @@ def analyze_release_notes(text, heading_set, compiled_rules, fleet_data, version
     minor = extract_minor_version(version)
     fleet_versions = fleet_data.get('versions') or []
     fleet_topologies = fleet_data.get('topologies') or []
+    counts_by_minor = fleet_data.get('counts_by_minor') or {}
 
     findings = []
     for rule, regexes in compiled_rules:
@@ -562,15 +623,17 @@ def analyze_release_notes(text, heading_set, compiled_rules, fleet_data, version
         if not match:
             continue
 
-        rule_topologies = rule.get('topologies') or []
-        topologies = rule_topologies if rule_topologies else list(fleet_topologies)
-        affected = list(fleet_versions) if fleet_versions else [minor]
+        affected = _affected_versions(
+            rule.get('applies_to') or [], fleet_versions, counts_by_minor, minor)
+        topologies = _affected_topologies(
+            rule.get('topologies') or [], fleet_topologies)
 
         findings.append({
             'rule_id': rule.get('id'),
             'risk_type': rule.get('risk_type'),
             'title': rule.get('title'),
             'severity': rule.get('severity'),
+            'applies_to': rule.get('applies_to') or [],
             'affected_versions': affected,
             'topologies': topologies,
             'source_quote': _quote_for(text, match),
