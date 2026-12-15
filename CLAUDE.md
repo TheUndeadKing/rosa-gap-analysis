@@ -106,7 +106,7 @@ python3 ./scripts/gap-e2e-validation.py --baseline 4.21 --target 4.22 --topology
 python3 ./scripts/gap-upgrade-e2e.py --version 4.22
 python3 ./scripts/gap-upgrade-e2e.py --baseline 4.21 --target 4.22 --topology hcp
 
-# Release Notes Fleet Risk (Check #14, single-version; scans the target's release notes)
+# Release Notes Fleet Risk (Check #14; see docs/release-notes-fleet-risk.md)
 python3 ./scripts/gap-release-notes-fleet-risk.py --version 5.0
 
 # GA Readiness Validation (standalone, run manually by SREs - see docs/ga-readiness-validation.md)

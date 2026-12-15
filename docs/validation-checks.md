@@ -483,6 +483,8 @@ phrase matched", not "no risk". Add a rule to the YAML to cover a new class (no 
 PASS; a fetch/catalog failure is SKIP; execution errors exit 1. Re-run for any version with
 `--version <minor>` (e.g. `--version 5.0`).
 
+See [release-notes-fleet-risk.md](release-notes-fleet-risk.md) for prerequisites, all flags, report output, and how to maintain the catalog.
+
 ## Version Resolution
 
 ### OpenShift 5.x Major Version Mapping

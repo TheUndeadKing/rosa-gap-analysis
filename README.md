@@ -177,6 +177,7 @@ See [Validation Checks](docs/validation-checks.md#version-resolution) for detail
 
 - [📘 Overview](docs/overview.md) - What gap analysis does and how it works
 - [✅ Validation Checks](docs/validation-checks.md) - Details about all 14 validation checks
+- [📝 Release Notes Fleet Risk](docs/release-notes-fleet-risk.md) - Check #14: run it, read the report, and maintain the risk catalog
 - [🚀 Getting Started](docs/getting-started.md) - Installation and basic usage
 - [⚙️ Configuration](docs/configuration.md) - CLI arguments, environment variables, version resolution
 - [🔧 Development](docs/development.md) - Contributing and customization

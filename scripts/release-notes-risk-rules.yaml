@@ -16,7 +16,8 @@
 # classes with zero false CI failures and full reproducibility. It does NOT
 # "comprehend" novel release-note prose the way an LLM would. Absence of findings
 # means "no catalogued risk matched", NOT "no risk". To teach the scanner a new
-# risk class, add a rule here -- no code change needed.
+# risk class, add a rule here -- no code change needed. See
+# docs/release-notes-fleet-risk.md ("Maintaining the catalog") for the process.
 #
 # Rule fields the scanner reads:
 #   id                  unique slug
