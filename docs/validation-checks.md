@@ -1,6 +1,6 @@
 # Validation Checks
 
-The gap analysis framework performs 13 validation checks across all scripts.
+The gap analysis framework performs 14 validation checks across all scripts.
 
 ## Check Numbering
 
@@ -21,6 +21,7 @@ All scripts use a consistent global check numbering system:
 | **11** | Cluster Install and Delete Validation | Compares live ClusterOperator and node health from HCP, Classic, and OSD GCP cluster snapshots taken in the rosa-e2e **post** phase (before deprovision). Same topologies as Check #9. Identifies new/removed operators, newly degraded/unavailable operators, and NotReady nodes. Delete-duration metrics are not in the snapshot yet. Missing snapshots are SKIP. | Always PASS (exit code 0) |
 | **12** | Target E2E Validation and alert monitoring | Consumes target-version `junit-rosa-e2e.xml` from the existing rosa-e2e test step. Does not compare baseline vs target. Fetches HCP, Classic, and OSD GCP JUnit. OSD GCP is skipped for OpenShift 5.x. Missing JUnit is SKIP. Failed e2e tests are reported as FAIL in the report and do not fail the job. Alert monitoring looks for a future VerifyNoCriticalAlerts test; until it exists the subsection is SKIP and does not fail the check. | Informational FAIL does not fail the job (exit 0); execution error exits 1 |
 | **13** | Upgrade Validation from Y-1 to Y with E2E Tests | Consumes existing rosa-e2e Y-1 → Y upgrade periodics (HCP, Classic STS, and OSD GCP). Does not provision clusters. Missing upgrade JUnit is SKIP. Failed post-upgrade e2e tests FAIL. Post-upgrade degraded/unavailable ClusterOperators FAIL when a JSON or oc-get txt snapshot is present. Duration comes from `upgrade-metrics.json` or `finished.json` timestamps. Missing duration and pre-upgrade COs are subsection SKIP. | Exit code 1 on FAIL |
+| **14** | Release Notes Fleet Risk | Deterministic keyword scan of the target OCP release notes (docs.redhat.com) against a curated ROSA/OSD fleet-risk catalog (`scripts/release-notes-risk-rules.yaml`). A rule fires when its patterns match; findings are overlaid on the live fleet (versions/topologies, per-minor cluster counts). Fetch/catalog failure is SKIP. Keyword highlighter only; a payload diff (`oc adm release extract`) is a separate check. | Informational; findings never fail the job (exit 0), execution error exits 1 |
 
 
 ## Check Execution by Script
@@ -60,6 +61,9 @@ All scripts use a consistent global check numbering system:
 ### gap-upgrade-e2e.py
 - **Check 13:** Upgrade Validation from Y-1 to Y with E2E Tests (standard; consumes rosa-e2e Y-1 upgrade periodics)
 
+### gap-release-notes-fleet-risk.py
+- **Check 14:** Release Notes Fleet Risk (informational; deterministic keyword scan of the target OCP release notes against a curated fleet-risk catalog)
+
 ### gap-all.sh (Combined)
 Runs all checks in order:
 1. AWS STS (Checks 1-2)
@@ -72,7 +76,8 @@ Runs all checks in order:
 8. Cluster Install and Delete Validation (Check 11)
 9. Target E2E Validation and alert monitoring (Check 12)
 10. Upgrade Validation from Y-1 to Y with E2E Tests (Check 13)
-11. Feature Gates (Check 8) - Info only, always executed last
+11. Release Notes Fleet Risk (Check 14) - Info only
+12. Feature Gates (Check 8) - Info only, always executed last
 
 ### Standalone (not part of CI)
 - **scripts/prod/gap-ga-validation.py** — GA Readiness Validation (run manually by SREs). See [ga-readiness-validation.md](ga-readiness-validation.md).
@@ -450,6 +455,33 @@ TNF is a bare-metal/edge topology (pacemaker + fencing/STONITH, two control-plan
 - OSD GCP missing JUnit is SKIP until the y-minus-1 upgrade periodic has published artifacts
 - OpenShift **5.x is AWS/STS-only**: use HCP/Classic for upgrades into 5.x. OSD GCP → 5.x is not a supported product path (expect SKIP / no matching job)
 - Only consume a build whose post-upgrade ClusterOperator VERSION (or `cluster_version`) minor matches the resolved target
+
+### Check 14: Release Notes Fleet Risk
+
+**Script:** `scripts/gap-release-notes-fleet-risk.py` (single-version; `--version <target>`)
+
+Deterministic (non-AI) scan of a target OCP version's release notes (docs.redhat.com) against a
+curated catalog of known ROSA/OSD fleet-risk patterns in `scripts/release-notes-risk-rules.yaml`
+(default CRs, version-skew enforcement, signature requirements, upgrade blockers, admin-ack gates,
+default-behavior changes). A rule fires when any of its case-insensitive regex `patterns` match the
+notes; the matching quote and nearest section heading are captured, and matches under
+"Fixed issues"/"Bug fixes" headings are ignored. Each rule's `applies_to` (introduced-version and
+newer) is intersected with the live OCM fleet, so findings list only the affected minors actually
+running, annotated with per-minor cluster counts.
+
+**Motivation:** incident itn-2026-00265 (default `openshift` ClusterImagePolicy) — current checks
+don't read release notes. Unlike Check #8 (Feature Gates, which tracks feature-gate state) and
+Check #9 (API/CRD diff, which shows CRDs appearing), this check interprets release-note prose for
+fleet-impacting defaults and would have flagged the ClusterImagePolicy risk.
+
+**Scope / limitation:** this is a keyword/phrase highlighter. It only matches wording already in
+the catalog; a new default object phrased differently is invisible here but visible in the release
+payload via `oc adm release extract` (a separate check). A no-match result means "no catalogued
+phrase matched", not "no risk". Add a rule to the YAML to cover a new class (no code change).
+
+**Behavior:** informational — findings never fail the job (status WARNING, exit 0); a clean scan is
+PASS; a fetch/catalog failure is SKIP; execution errors exit 1. Re-run for any version with
+`--version <minor>` (e.g. `--version 5.0`).
 
 ## Version Resolution
 

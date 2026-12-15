@@ -184,6 +184,7 @@ def find_latest_reports(baseline, target, report_dir='reports'):
         'cluster_install': None,
         'e2e_validation': None,
         'upgrade_e2e': None,
+        'release_notes': None,
     }
 
     # Find AWS STS report
@@ -264,6 +265,13 @@ def find_latest_reports(baseline, target, report_dir='reports'):
     ue_files = sorted(glob.glob(ue_pattern))
     if ue_files:
         reports['upgrade_e2e'] = ue_files[-1]
+
+    # Release Notes Fleet Risk is single-version: its report is keyed by the
+    # target minor only (not baseline_to_target).
+    rn_pattern = os.path.join(report_dir, f"gap-analysis-release-notes-fleet-risk_{target_minor}_*.json")
+    rn_files = sorted(glob.glob(rn_pattern))
+    if rn_files:
+        reports['release_notes'] = rn_files[-1]
 
     return reports
 
@@ -649,6 +657,30 @@ def main():
                 },
             },
             'topologies': [],
+            'error_message': err_msg,
+            'note': err_msg,
+        }
+
+    if reports['release_notes']:
+        with open(reports['release_notes'], 'r') as f:
+            report_data['release_notes'] = json.load(f)
+        # The individual report carries findings/metadata but no validation_result;
+        # derive it from status-check-14.json (PASS / WARNING / SKIP).
+        report_data['release_notes']['validation_result'] = fallback_validation_result_local(14, 'PASS')
+        log_info(f"Loaded Release Notes Fleet Risk report: {reports['release_notes']}")
+    else:
+        err_msg = get_status_msg(14, "Release Notes Fleet Risk skipped or release notes unavailable")
+        report_data['release_notes'] = {
+            'validation_result': fallback_validation_result_local(14),
+            'findings': {
+                'findings': [],
+                'metadata': {
+                    'total_findings': 0,
+                    'high_severity': 0,
+                    'medium_severity': 0,
+                    'low_severity': 0,
+                },
+            },
             'error_message': err_msg,
             'note': err_msg,
         }

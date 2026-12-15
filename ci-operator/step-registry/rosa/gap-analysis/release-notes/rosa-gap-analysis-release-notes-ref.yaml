@@ -1,0 +1,36 @@
+ref:
+  as: rosa-gap-analysis-release-notes
+  from: gap-analysis
+  grace_period: 1m
+  timeout: 30m
+  commands: rosa-gap-analysis-release-notes-commands.sh
+  credentials:
+  - collection: rosa-e2e
+    group: gap-analysis
+    mount_path: /var/run/ocm-credentials
+  resources:
+    requests:
+      cpu: 100m
+      memory: 500Mi
+  env:
+  - name: OPENSHIFT_VERSION
+    default: ""
+    documentation: Single version to analyze. Optional if rosa-gap-analysis-resolve-versions ran first.
+  - name: BASELINE
+    default: ""
+    documentation: Explicit baseline version (used with TARGET).
+  - name: TARGET
+    default: ""
+    documentation: Explicit target version; the release whose notes are scanned.
+  - name: OCM_LOGIN_ENV
+    default: "staging"
+    documentation: OCM environment for login; the fleet overlay degrades gracefully if unavailable.
+  documentation: |-
+    Runs gap-release-notes-fleet-risk.py (Check #14: deterministic keyword scan of
+    the TARGET OCP release notes against a curated ROSA/OSD fleet-risk catalog,
+    informational). Fetches the target version's docs.redhat.com release notes;
+    a fetch/catalog failure is SKIP and findings never fail the job (exit 0).
+    Reads resolved versions from ${SHARED_DIR}/gap-versions.env (or env) and
+    writes its report into ${SHARED_DIR}/gap-analysis-reports and ${ARTIFACT_DIR}.
+    Requires the gap-analysis image (python3 + scripts/gap-*.py + requests +
+    beautifulsoup4).

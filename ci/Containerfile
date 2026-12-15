@@ -25,10 +25,13 @@ RUN dnf install --allowerasing -y \
         coreutils \
     && dnf clean all
 
-# Runtime (Jinja2) plus lint tools baked in so Prow `make lint` does not hit PyPI.
-# Do not install pre-commit here; Prow runs `make lint` only.
+# Runtime (Jinja2 for reports; requests + beautifulsoup4 for the release-notes
+# fleet-risk check, CHECK #14) plus lint tools baked in so Prow `make lint` does
+# not hit PyPI. Do not install pre-commit here; Prow runs `make lint` only.
 RUN pip3 install --no-cache-dir \
         Jinja2>=3.1.0 \
+        requests==2.34.2 \
+        beautifulsoup4==4.15.0 \
         ruff==0.12.11 \
         shellcheck-py==0.10.0.1
 
@@ -112,6 +115,7 @@ RUN echo "Verifying tool installations..." && \
     python3 --version && \
     python3 -c "import yaml; print('PyYAML available')" && \
     python3 -c "import jinja2; print('Jinja2 available')" && \
+    python3 -c "import requests, bs4; print('requests + beautifulsoup4 available')" && \
     ruff --version && \
     shellcheck --version && \
     echo "All tools verified successfully"

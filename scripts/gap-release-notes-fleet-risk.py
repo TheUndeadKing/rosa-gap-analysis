@@ -59,10 +59,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 # Standard gap analysis imports
-sys.path.insert(0, str(Path(__file__).parent.parent / 'lib'))
+sys.path.insert(0, str(Path(__file__).parent / 'lib'))
 from common import log_info, log_success, log_error, log_warning
 from openshift_releases import extract_minor_version
-from reporters import generate_html_report, generate_json_report
+from reporters import generate_html_report, generate_json_report, generate_status_report
+
+CHECK_NUMBER = 14
+CHECK_NAME = 'Release Notes Fleet Risk'
 
 DOCS_HOST = 'docs.redhat.com'
 DOCS_URL_PREFIX = f'https://{DOCS_HOST}/'
@@ -687,11 +690,43 @@ def sanitize_findings(findings_list, version):
     return clean
 
 
+def emit_status_report(findings, report_dir):
+    """Write status-check-14.json for the gap-all.sh orchestrator.
+
+    Informational check: never FAIL the job. Maps to SKIP when the scan could not
+    run (fetch/catalog error), WARNING when catalogued rules matched (so findings
+    are surfaced but exit_code stays 0), and PASS when nothing matched.
+    """
+    metadata = findings.get('metadata', {})
+    total = metadata.get('total_findings', 0)
+    if findings.get('error'):
+        status, message = 'SKIP', findings['error']
+    elif total > 0:
+        status, message = 'WARNING', f"{total} catalogued fleet-risk rule(s) matched the release notes"
+    else:
+        status, message = 'PASS', 'No catalogued fleet-risk rule matched the release notes'
+
+    generate_status_report(
+        check_number=CHECK_NUMBER,
+        check_name=CHECK_NAME,
+        status=status,
+        details={
+            'message': message,
+            'differences_count': total,
+            'high_severity': metadata.get('high_severity', 0),
+            'medium_severity': metadata.get('medium_severity', 0),
+            'low_severity': metadata.get('low_severity', 0),
+        },
+        report_dir=report_dir,
+    )
+
+
 def write_reports(template_data, report_dir, minor):
-    """Write JSON then HTML reports; return (html_file, json_file).
+    """Write the JSON report (always) and HTML report, plus the status file.
 
     JSON is written first so that a template rendering error cannot drop the
-    structured findings captured in the JSON report.
+    structured findings. HTML is skipped under GAP_FULL_REPORT (gap-all.sh
+    generates a combined report instead). Returns (html_file_or_None, json_file).
     """
     os.makedirs(report_dir, exist_ok=True)
     timestamp_str = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -699,6 +734,10 @@ def write_reports(template_data, report_dir, minor):
     json_file = f"{report_dir}/gap-analysis-release-notes-fleet-risk_{minor}_{timestamp_str}.json"
 
     generate_json_report(template_data, json_file)
+    emit_status_report(template_data.get('findings', {}), report_dir)
+
+    if os.environ.get('GAP_FULL_REPORT'):
+        return None, json_file
     generate_html_report(template_data, html_file)
     return html_file, json_file
 
@@ -716,7 +755,7 @@ def print_summary(findings, html_file, json_file):
     print(f"  Medium: {metadata.get('medium_severity', 0)}")
     print(f"  Low:    {metadata.get('low_severity', 0)}")
     print("\nReports generated:")
-    print(f"  HTML: {html_file}")
+    print(f"  HTML: {html_file or '(skipped - combined report mode)'}")
     print(f"  JSON: {json_file}")
 
 
