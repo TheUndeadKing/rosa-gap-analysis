@@ -33,3 +33,8 @@ gap_e2e_validation = _load_script_module(
     "gap_e2e_validation",
     "gap-e2e-validation.py",
 )
+
+run_workflow = _load_script_module(
+    "run_workflow",
+    "run-workflow.py",
+)
