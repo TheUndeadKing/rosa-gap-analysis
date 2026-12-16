@@ -19,9 +19,19 @@ chain:
     #8 last). Each entry is an independent ref, so consumers can drop this chain
     into any workflow or inline the refs to add, remove, or reorder checks.
     Standard checks (aws-sts, gcp-wif, ocp-gate-ack, versions-channels,
+<<<<<<< HEAD
     ocm-version-gate, upgrade-e2e) fail the step on validation FAIL; the rest are
     informational (exit 0 on findings, SKIP on missing inputs).
     Checks 9-13 read Prow GCS snapshots/JUnit; Check #14 (release-notes) scans
     docs.redhat.com release notes (no cluster provisioning). Pair with
+=======
+    ocm-version-gate, upgrade-e2e) fail the step on validation FAIL. e2e-validation
+    is hybrid: ordinary e2e test failures stay informational (exit 0) but a
+    present-and-failing VerifyNoCriticalAlerts alert-monitoring test fails the step
+    (exit 1); an absent or Ginkgo-skipped alert-monitoring test is SKIP. The rest
+    are informational (exit 0 on findings, SKIP on missing Prow snapshots/JUnit).
+    Checks 9-13 read Prow GCS snapshots/JUnit; Check #14 (release-notes) scans
+    docs.redhat.com release notes (no cluster provisioning). Pair with
+>>>>>>> 4c07e0c (ROSAENG-66068 fix more data consistency issue and improve the result and testing)
     rosa-gap-analysis-setup / -ocm-auth / -resolve-versions (pre) and
     rosa-gap-analysis-report / -cleanup (post).

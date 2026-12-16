@@ -191,9 +191,9 @@ Generates:
 - `gap-analysis-e2e-validation_4.20_to_4.21_YYYYMMDD_HHMMSS.json`
 
 **Report Contents:**
-- **Check 12:** Target-version rosa-e2e JUnit (`junit-rosa-e2e.xml` from `as: rosa-e2e-test`) (informational)
-- Per-topology PASS/FAIL/SKIP and failed test names (FAIL in the report does not fail the job)
-- Alert monitoring subsection (SKIP until VerifyNoCriticalAlerts exists in rosa-e2e)
+- **Check 12:** Target-version rosa-e2e JUnit (`junit-rosa-e2e.xml` from `as: rosa-e2e-test`) — hybrid (e2e quality informational, alert monitoring gated)
+- Per-topology PASS/FAIL/SKIP and failed test names (ordinary e2e FAIL in the report does not fail the job)
+- Alert monitoring subsection: present+pass → PASS, present+fail → **FAIL (exit 1, fails the job)**, absent → SKIP
 - OSD GCP skipped when the target is 5.x
 - SKIP when JUnit is not yet in GCS
 

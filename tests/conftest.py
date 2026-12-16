@@ -28,3 +28,8 @@ gap_versions_channels = _load_script_module(
     "gap_versions_channels",
     "gap-versions-channels.py",
 )
+
+gap_e2e_validation = _load_script_module(
+    "gap_e2e_validation",
+    "gap-e2e-validation.py",
+)

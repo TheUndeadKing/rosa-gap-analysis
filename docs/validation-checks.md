@@ -19,7 +19,7 @@ All scripts use a consistent global check numbering system:
 | **9** | API Resources and CRD Diff Validation | Compares live ROSA API resources and CRDs from HCP, Classic, and OSD GCP cluster snapshots. Each topology is compared to itself. OSD GCP is skipped for OpenShift 5.x (AWS/STS-only). Identifies new/removed APIs and CRDs, version promotions, and deprecations that may affect managed services. Missing snapshots are SKIP, not FAIL. | Always PASS (exit code 0) |
 | **10** | Critical Alerts Diff Validation | Compares live PrometheusRule alerting rules from HCP, Classic, and OSD GCP cluster snapshots. Same topologies as Check #9. Identifies new critical alerts, modified queries/thresholds/severity, and recommends inherit vs silence vs review vs not-applicable. Missing snapshots are SKIP. | Always PASS (exit code 0) |
 | **11** | Cluster Install and Delete Validation | Compares live ClusterOperator and node health from HCP, Classic, and OSD GCP cluster snapshots taken in the rosa-e2e **post** phase (before deprovision). Same topologies as Check #9. Identifies new/removed operators, newly degraded/unavailable operators, and NotReady nodes. Delete-duration metrics are not in the snapshot yet. Missing snapshots are SKIP. | Always PASS (exit code 0) |
-| **12** | Target E2E Validation and alert monitoring | Consumes target-version `junit-rosa-e2e.xml` from the existing rosa-e2e test step. Does not compare baseline vs target. Fetches HCP, Classic, and OSD GCP JUnit. OSD GCP is skipped for OpenShift 5.x. Missing JUnit is SKIP. Failed e2e tests are reported as FAIL in the report and do not fail the job. Alert monitoring looks for a future VerifyNoCriticalAlerts test; until it exists the subsection is SKIP and does not fail the check. | Informational FAIL does not fail the job (exit 0); execution error exits 1 |
+| **12** | Target E2E Validation and alert monitoring | Consumes target-version `junit-rosa-e2e.xml` from the existing rosa-e2e test step. Does not compare baseline vs target. Fetches HCP, Classic, and OSD GCP JUnit. OSD GCP is skipped for OpenShift 5.x. Missing JUnit is SKIP. Ordinary failed e2e tests are reported as FAIL in the report and do not fail the job. Alert monitoring is a hard gate: a present-and-failing `VerifyNoCriticalAlerts` fails the check (exit 1); when the test is absent from a JUnit the subsection is SKIP and does not fail the check. | Exit 1 on alert-monitoring FAIL or execution error; ordinary e2e FAIL does not fail the job (exit 0) |
 | **13** | Upgrade Validation from Y-1 to Y with E2E Tests | Consumes existing rosa-e2e Y-1 → Y upgrade periodics (HCP, Classic STS, and OSD GCP). Does not provision clusters. Missing upgrade JUnit is SKIP. Failed post-upgrade e2e tests FAIL. Post-upgrade degraded/unavailable ClusterOperators FAIL when a JSON or oc-get txt snapshot is present. Duration comes from `upgrade-metrics.json` or `finished.json` timestamps. Missing duration and pre-upgrade COs are subsection SKIP. | Exit code 1 on FAIL |
 | **14** | Release Notes Fleet Risk | Deterministic keyword scan of the target OCP release notes (docs.redhat.com) against a curated ROSA/OSD fleet-risk catalog (`scripts/release-notes-risk-rules.yaml`). A rule fires when its patterns match; findings are overlaid on the live fleet (versions/topologies, per-minor cluster counts). Fetch/catalog failure is SKIP. Keyword highlighter only; a payload diff (`oc adm release extract`) is a separate check. | Informational; findings never fail the job (exit 0), execution error exits 1 |
 
@@ -447,7 +447,7 @@ TNF is a bare-metal/edge topology (pacemaker + fencing/STONITH, two control-plan
 
 **What it analyzes:**
 - Target-version rosa-e2e JUnit results (pass/fail/skip)
-- Alert monitoring subsection (future VerifyNoCriticalAlerts Ginkgo test)
+- Alert monitoring subsection (the `VerifyNoCriticalAlerts` Ginkgo test — matched by `ALERT_MARKERS`)
 
 **Data source:**
 - Prow GCS `junit-rosa-e2e.xml` from `as: rosa-e2e-test` (`.../rosa-e2e-test/artifacts/junit-rosa-e2e.xml`)
@@ -456,10 +456,13 @@ TNF is a bare-metal/edge topology (pacemaker + fencing/STONITH, two control-plan
 - Does not use Check #10 `alerts.json` (those are PrometheusRule definitions, not firing state)
 
 **Pass criteria:**
-- Informational only — failed tests are reported as FAIL in the HTML/JSON report and do not fail the job (exit 0)
-- SKIP when JUnit is missing
-- Report FAIL when e2e tests fail, or the alert-monitoring test is present and failed
-- Missing alert-monitoring test is SKIP for that subsection and does not fail the check
+- Hybrid check: e2e test quality is informational, alert monitoring is a hard gate
+- Ordinary failed e2e tests are reported as FAIL in the HTML/JSON report and do **not** fail the job (status-check `WARNING`, exit 0)
+- Alert monitoring **FAIL** (the `VerifyNoCriticalAlerts` test is present and failed) fails the check — status-check `FAIL`, **exit 1** — distinct from ordinary e2e failures
+- Alert monitoring test **absent** from a JUnit → subsection SKIP; does not fail the check (covers older JUnit / jobs not yet running it)
+- Alert monitoring test **present but Ginkgo-skipped** (did not actually run) → subsection SKIP, not PASS
+- Alert monitoring test **present and passed** (actually ran) → subsection PASS
+- SKIP when JUnit is missing for a topology
 - OSD GCP is skipped for OpenShift 5.x (AWS/STS-only)
 
 ### Check 13: Upgrade Validation from Y-1 to Y with E2E Tests

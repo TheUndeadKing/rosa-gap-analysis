@@ -317,6 +317,8 @@ def get_latest_ga_version():
         log_error("No GA OCP versions found in Sippy API")
         sys.exit(1)
 
+    # _ocp_ga_versions() already filters to OCP major.minor keys (dropping
+    # non-OCP entries like "logging-6.6") and sorts oldest-first.
     return versions[-1]
 
 
