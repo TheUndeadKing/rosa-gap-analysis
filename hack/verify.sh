@@ -112,14 +112,34 @@ for name in "${gap_scripts[@]}"; do
     fi
 done
 
-# Feature gates must run last in the checks chain — the authoritative order that
-# gap-all.sh follows via run-workflow.py.
-chain="${REGISTRY}/checks/rosa-gap-analysis-checks-chain.yaml"
-chain_last=$(grep -E '^[[:space:]]*-[[:space:]]*ref:' "${chain}" 2>/dev/null \
-    | tail -1 | grep -oE 'rosa-gap-analysis-[a-z0-9-]+' || true)
-if [[ "${chain_last}" != "rosa-gap-analysis-feature-gates" ]]; then
-    fail "Feature gates must be last in the checks chain (last is '${chain_last}')"
+# Each workflow must actually resolve through run-workflow.py — the same call
+# gap-all.sh makes. A registry file that does not parse (an unresolved merge
+# conflict, bad indentation) or a renamed ref fails every nightly periodic before
+# the first check runs, and a grep over the chain would not notice. Resolving here
+# also gives the authoritative order, so feature-gates-last is checked on the
+# resolver's output rather than on the raw YAML text.
+shopt -s nullglob
+workflows=("${REGISTRY}"/*/*-workflow.yaml)
+if [[ ${#workflows[@]} -eq 0 ]]; then
+    fail "No workflow YAML found under ${REGISTRY}"
 fi
+for workflow in "${workflows[@]}"; do
+    wf_name="$(basename "${workflow}")"
+    if ! plan="$("${PYTHON}" scripts/run-workflow.py "${workflow}")"; then
+        fail "run-workflow.py could not resolve ${wf_name}"
+        continue
+    fi
+    while IFS=$'\t' read -r ref cmd; do
+        [[ -z "${ref}" ]] && continue
+        if [[ ! -f "${cmd}" ]]; then
+            fail "${wf_name}: ref '${ref}' points at a missing commands script: ${cmd}"
+        fi
+    done <<< "${plan}"
+    resolved_last="$(printf '%s\n' "${plan}" | tail -1 | cut -f1)"
+    if [[ "${resolved_last}" != "rosa-gap-analysis-feature-gates" ]]; then
+        fail "Feature gates must be last in ${wf_name} (last is '${resolved_last}')"
+    fi
+done
 
 if [[ "${FAILED}" -ne 0 ]]; then
     echo "verify FAILED" >&2
