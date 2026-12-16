@@ -816,6 +816,33 @@
                     </tr>
                     {% endif %}
 
+                    {% if release_notes %}
+                    <tr>
+                        <td><strong>CHECK #14:</strong> Release Notes Fleet Risk</td>
+                        <td>
+                            {% if release_notes.validation_result == 'SKIP' %}
+                            <span class="changed">ℹ SKIP</span> (Info)
+                            {% elif release_notes.validation_result == 'WARNING' %}
+                            <span class="changed">⚠ REVIEW</span> (Info)
+                            {% else %}
+                            <span class="added">✅ PASS</span> (Info)
+                            {% endif %}
+                        </td>
+                        <td style="text-align: center;">{{ release_notes.findings.metadata.total_findings or 0 }}</td>
+                        <td style="text-align: center;">0</td>
+                        <td>
+                            {% if release_notes.validation_result == 'SKIP' %}
+                            {{ release_notes.error_message or release_notes.note or 'release notes unavailable' }}
+                            {% else %}
+                            {{ release_notes.findings.metadata.total_findings or 0 }} catalogued risk(s)
+                            | high {{ release_notes.findings.metadata.high_severity or 0 }}
+                            / medium {{ release_notes.findings.metadata.medium_severity or 0 }}
+                            / low {{ release_notes.findings.metadata.low_severity or 0 }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
+
                     {% if feature_gates %}
                     {% if feature_gates.comparison %}
                     {% set fg_added = feature_gates.comparison.added|length %}

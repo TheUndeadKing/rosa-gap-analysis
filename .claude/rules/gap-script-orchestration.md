@@ -26,11 +26,12 @@ Read these rules first:
 | 11 | `gap-cluster-install.py` | `cluster-install` | Informational; SKIP if no snapshot |
 | 12 | `gap-e2e-validation.py` | `e2e-validation` | Informational; report FAIL does not fail job |
 | 13 | `gap-upgrade-e2e.py` | `upgrade-e2e` | FAIL → exit 1 |
+| 14 | `gap-release-notes-fleet-risk.py` | `release-notes` | Informational; SKIP if notes unavailable |
 
 **Orchestration notes:**
-- **13 checks** today; next new check is **#14** (insert before `feature-gates` in `gap-all.sh`).
+- **14 checks** today; next new check is **#15** (insert before `feature-gates` in `gap-all.sh`).
 - `gap-all.sh` sets `GAP_FULL_REPORT=1` by default (per-check JSON + `status-check-<n>.json` + combined HTML/JSON).
-- `--steps` values: `aws,gcp,ocp,versions-channels,ocm-version-gate,api-resources,critical-alerts,cluster-install,e2e-validation,upgrade-e2e,feature-gates` (not `ocp-gate`).
+- `--steps` values: `aws,gcp,ocp,versions-channels,ocm-version-gate,api-resources,critical-alerts,cluster-install,e2e-validation,upgrade-e2e,release-notes,feature-gates` (not `ocp-gate`).
 - Standalone GA script: `scripts/prod/gap-ga-validation.py` (not in `gap-all.sh` / CI pipeline).
 - Unit tests: `make test` (`tests/`).
 
@@ -154,7 +155,7 @@ I've detected a new gap script. Let me orchestrate all the related changes.
 ## Critical Ordering Rules
 
 1. **Feature Gates (check #8) ALWAYS runs last** in `gap-all.sh` — even when new scripts are added (new checks run before it)
-2. **Check numbers are globally sequential** — next new check is **#14** (after current 1–13)
+2. **Check numbers are globally sequential** — next new check is **#15** (after current 1–14)
 3. **Informational checks (#8–#12)** must not exit 1 on validation FAIL/SKIP; check #12 uses `status-check` status `WARNING` when e2e tests fail
 4. **Standard checks (#1–#7, #13)** exit 1 on validation FAIL
 5. **Execution errors** on any script (including informational) exit 1 and fail `gap-all.sh`
@@ -354,8 +355,9 @@ if __name__ == '__main__':
 8. Cluster Install (check 11) — step `cluster-install`
 9. Target E2E (check 12) — step `e2e-validation`
 10. Upgrade E2E (check 13) — step `upgrade-e2e`
-11. **[NEW SCRIPT HERE]** (check #14+) — insert before feature gates
-12. Feature Gates (check 8) — step `feature-gates` — **ALWAYS LAST**
+11. Release Notes Fleet Risk (check 14) — step `release-notes`
+12. **[NEW SCRIPT HERE]** (check #15+) — insert before feature gates
+13. Feature Gates (check 8) — step `feature-gates` — **ALWAYS LAST**
 
 When adding a script, update in `gap-all.sh`:
 - `STEPS` validation list and default `STEPS_ARRAY`
@@ -420,7 +422,7 @@ Before committing changes involving gap scripts:
 - Update essential commands if new patterns introduced
 
 **README.md:**
-- Update validation checks table (currently **13 checks** → N after adding a script)
+- Update validation checks table (currently **14 checks** → N after adding a script)
 - Update examples if relevant
 
 ## Anti-Patterns to Avoid

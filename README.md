@@ -18,7 +18,7 @@ This framework helps platform teams identify IAM permission and feature gate cha
 
 ### What It Analyzes
 
-The framework performs **13 validation checks** across all scripts:
+The framework performs **14 validation checks** across all scripts:
 
 | Check # | Analysis Type | Description | Pass/Fail Impact |
 |---------|---------------|-------------|------------------|
@@ -35,6 +35,7 @@ The framework performs **13 validation checks** across all scripts:
 | **11** | Cluster Install and Delete Validation | Compares live ClusterOperator/node install health (same topologies as Check #9). Delete-duration metrics are not in the snapshot yet. | Always PASS (SKIP if snapshots missing) |
 | **12** | Target E2E Validation and alert monitoring | Target-version rosa-e2e JUnit (`junit-rosa-e2e.xml`). HCP, Classic, and OSD GCP. OSD GCP skipped for 5.x. Missing JUnit is SKIP. Failed tests are reported as FAIL in the report (current e2e quality) and do not fail the job. Alert monitoring SKIP until VerifyNoCriticalAlerts exists in rosa-e2e. | Always PASS (SKIP if JUnit missing) |
 | **13** | Upgrade Validation from Y-1 to Y with E2E Tests | Y-1 → Y upgrade path from rosa-e2e HCP, Classic, and OSD GCP upgrade periodics. Missing JUnit is SKIP. Failed post-upgrade e2e or unhealthy ClusterOperators FAIL. | Exit 1 on FAIL |
+| **14** | Release Notes Fleet Risk | Deterministic keyword scan of the target OCP release notes (docs.redhat.com) against a curated ROSA/OSD fleet-risk catalog (informational). Findings mapped to the live fleet (versions/topologies, per-minor cluster counts). Fetch/catalog failure is SKIP. | Always PASS (SKIP on fetch error) |
 
 See [Validation Checks](docs/validation-checks.md) for detailed information about each check.
 
@@ -189,7 +190,8 @@ See [Validation Checks](docs/validation-checks.md#version-resolution) for detail
 ## Documentation
 
 - [📘 Overview](docs/overview.md) - What gap analysis does and how it works
-- [✅ Validation Checks](docs/validation-checks.md) - Details about all 13 validation checks
+- [✅ Validation Checks](docs/validation-checks.md) - Details about all 14 validation checks
+- [📝 Release Notes Fleet Risk](docs/release-notes-fleet-risk.md) - Check #14: run it, read the report, and maintain the risk catalog
 - [🚀 Getting Started](docs/getting-started.md) - Installation and basic usage
 - [⚙️ Configuration](docs/configuration.md) - CLI arguments, environment variables, version resolution
 - [🔧 Development](docs/development.md) - Contributing and customization
