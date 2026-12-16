@@ -30,8 +30,8 @@ RUN dnf install --allowerasing -y \
 # not hit PyPI. Do not install pre-commit here; Prow runs `make lint` only.
 RUN pip3 install --no-cache-dir \
         Jinja2>=3.1.0 \
-        requests==2.34.2 \
-        beautifulsoup4==4.15.0 \
+        'requests>=2.31,<3' \
+        'beautifulsoup4>=4.12,<5' \
         ruff==0.12.11 \
         shellcheck-py==0.10.0.1
 
