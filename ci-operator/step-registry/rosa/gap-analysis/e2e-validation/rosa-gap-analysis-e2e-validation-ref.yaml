@@ -26,6 +26,6 @@ ref:
     default: "staging"
     documentation: OCM environment for login; OCM/ROSA-backed data degrades gracefully if unavailable.
   documentation: |-
-    Runs gap-e2e-validation.py (Check #12: target rosa-e2e JUnit, informational; missing JUnit SKIP, exits 0 even on failed tests). Reads resolved versions from ${SHARED_DIR}/gap-versions.env (or env),
+    Runs gap-e2e-validation.py (Check #12: target rosa-e2e JUnit, hybrid). Ordinary failed e2e tests stay informational (exit 0); a present-and-failing VerifyNoCriticalAlerts alert-monitoring test is a hard gate that fails the job (exit 1). Missing JUnit SKIP; an alert-monitoring test that is absent or Ginkgo-skipped is SKIP (does not fail the job). Reads resolved versions from ${SHARED_DIR}/gap-versions.env (or env),
     writes its report into ${SHARED_DIR}/gap-analysis-reports and ${ARTIFACT_DIR}.
     Requires the gap-analysis image (python3 + scripts/gap-*.py).

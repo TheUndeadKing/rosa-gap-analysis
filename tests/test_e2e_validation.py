@@ -91,17 +91,56 @@ def test_alert_monitoring_absent_is_skip():
     assert alert["status"] == "SKIP"
 
 
-def test_alert_monitoring_present_but_ginkgo_skipped_is_skip():
-    # Present in the suite but Ginkgo-skipped (did not run) → SKIP, not PASS.
-    junit = (
+def _ginkgo_skipped_junit():
+    """Alert spec present in the suite but Ginkgo-skipped (did not run)."""
+    return (
         '<testsuite name="ROSA E2E Tests" tests="1" failures="0" errors="0" skipped="1">'
         f'<testcase name="{REAL_ALERT_TEST}" classname="ROSA E2E Tests">'
         '<skipped message="skipped on this platform"/></testcase>'
         "</testsuite>"
     )
-    cases = e2e.parse_junit(junit)["cases"]
+
+
+def test_alert_monitoring_present_but_ginkgo_skipped_is_skip():
+    # Present in the suite but Ginkgo-skipped (did not run) → SKIP, not PASS.
+    cases = e2e.parse_junit(_ginkgo_skipped_junit())["cases"]
     alert = e2e.alert_monitoring_from_cases(cases)
     assert alert["status"] == "SKIP"
+    assert "present but skipped" in alert["skip_reason"]
+    assert "did not run" in alert["skip_reason"]
+
+
+def test_overall_message_ginkgo_skip_carries_specific_reason():
+    # overall_result must not flatten the two SKIP reasons into "absent from JUnit";
+    # the "present but skipped (did not run)" reason has to survive to the gap-all line.
+    snapshot = {"junit-rosa-e2e.xml": _ginkgo_skipped_junit(), "source": {}}
+    topo = e2e.evaluate_topology("hcp", snapshot)
+    # Give the topology a passing peer so `compared` is non-empty and we reach the
+    # PASS-with-skips branch (an all-SKIP set returns the early "SKIP" message).
+    passing = _topology("pass")
+    results = [passing, topo]
+    status, message = e2e.overall_result(results, e2e.combined_summary(results))
+    assert status == "PASS"
+    assert "absent" not in message
+    assert "present but skipped" in message
+    assert "did not run" in message
+
+
+def test_overall_message_names_both_passed_and_skipped_topologies():
+    # Mixed case: one topology's alert spec passed, another's was Ginkgo-skipped.
+    passing = e2e.evaluate_topology(
+        "hcp", {"junit-rosa-e2e.xml": _junit(alert_case="pass"), "source": {}}
+    )
+    skipped = e2e.evaluate_topology(
+        "classic", {"junit-rosa-e2e.xml": _ginkgo_skipped_junit(), "source": {}}
+    )
+    results = [passing, skipped]
+    status, message = e2e.overall_result(results, e2e.combined_summary(results))
+    assert status == "PASS"
+    assert "HCP" in message  # passed topology named
+    assert "Classic" in message  # skipped topology named
+    assert "present but skipped" in message  # its own reason, not a generic phrase
+    assert "absent" not in message
 
 
 def test_alert_monitoring_failure_message_is_captured():

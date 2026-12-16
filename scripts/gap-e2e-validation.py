@@ -325,21 +325,29 @@ def overall_result(topology_results, summary):
         for result in compared
         if (result.get("alert_monitoring") or {}).get("status") == "PASS"
     ]
+    # Each SKIP carries its own specific reason ("not present in this JUnit" vs
+    # "present but skipped (did not run)") — surface it rather than a generic phrase.
     skipped_alert = [
-        result.get("display_name") or result["topology"]
+        (
+            result.get("display_name") or result["topology"],
+            (result.get("alert_monitoring") or {}).get("skip_reason") or "",
+        )
         for result in compared
         if (result.get("alert_monitoring") or {}).get("status") == "SKIP"
     ]
+
+    def _format_skips(entries):
+        return ", ".join(
+            f"{name} ({reason})" if reason else name for name, reason in entries
+        )
+
     if passed_alert:
         note = f"alert monitoring PASS (no critical alerts firing) on {', '.join(passed_alert)}"
         if skipped_alert:
-            note += f"; SKIP (test absent from JUnit) on {', '.join(skipped_alert)}"
+            note += f"; SKIP on {_format_skips(skipped_alert)}"
         message += f"; {note}"
     elif skipped_alert:
-        message += (
-            "; alert monitoring SKIP (test absent from JUnit) on "
-            f"{', '.join(skipped_alert)}"
-        )
+        message += f"; alert monitoring SKIP on {_format_skips(skipped_alert)}"
     return "PASS", message
 
 

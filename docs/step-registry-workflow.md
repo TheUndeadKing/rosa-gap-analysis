@@ -77,7 +77,7 @@ Checks (one ref per global gap-analysis check; mapping to `scripts/gap-*.py`):
 | `rosa-gap-analysis-api-resources` | 9 | gap-api-resources.py | informational |
 | `rosa-gap-analysis-critical-alerts-diff` | 10 | gap-critical-alerts.py | informational |
 | `rosa-gap-analysis-cluster-install` | 11 | gap-cluster-install.py | informational |
-| `rosa-gap-analysis-e2e-validation` | 12 | gap-e2e-validation.py | informational |
+| `rosa-gap-analysis-e2e-validation` | 12 | gap-e2e-validation.py | hybrid (e2e informational; alert-monitoring gate fails job) |
 | `rosa-gap-analysis-upgrade-e2e` | 13 | gap-upgrade-e2e.py | standard |
 | `rosa-gap-analysis-feature-gates` | 8 | gap-feature-gates.py | informational (runs **last**) |
 
@@ -137,6 +137,10 @@ through `${SHARED_DIR}`; artifacts go to `${ARTIFACT_DIR}`.
 **Exit semantics** map to ci-operator per-step: standard checks exit non-zero on
 validation FAIL (failing the step/job); informational checks exit 0 on findings
 and non-zero only on execution error; `report` never owns the verdict.
+`e2e-validation` (Check #12) is hybrid: ordinary e2e test failures stay
+informational (exit 0), but a present-and-failing `VerifyNoCriticalAlerts`
+alert-monitoring test exits non-zero and fails the job; an absent or
+Ginkgo-skipped alert-monitoring test is SKIP.
 The checks run in `post` (not `test`): `post` steps all run regardless of earlier
 failures, so one failed check does not skip the rest, while a standard check's
 non-zero exit still fails the job.
