@@ -2119,6 +2119,78 @@
             {% endfor %}
             {% endif %}
 
+            {% if release_notes %}
+            <h2 id="release-notes">CHECK #14: Release Notes Fleet Risk (Info)</h2>
+            <p>Deterministic keyword scan of the target OCP release notes (docs.redhat.com) against the curated ROSA/OSD fleet-risk catalog. Informational only &mdash; findings never fail the job. A clean result means no catalogued risk matched, not that the release is risk-free (use a release-payload diff for that).</p>
+
+            {% if release_notes.validation_result == 'SKIP' %}
+            <div style="background-color: #d1ecf1; border-left: 4px solid #0c5460; padding: 15px; margin: 20px 0; border-radius: 5px;">
+                <strong>Skipped:</strong> {{ (release_notes.error_message or release_notes.note or 'Release notes unavailable; scan did not complete.') | e }}
+            </div>
+            {% else %}
+            <table>
+                <thead><tr><th>Metric</th><th style="text-align: center;">Count</th></tr></thead>
+                <tbody>
+                    <tr><td>Total findings</td><td style="text-align: center;">{{ release_notes.findings.metadata.total_findings or 0 }}</td></tr>
+                    <tr><td>High severity</td><td style="text-align: center;">{{ release_notes.findings.metadata.high_severity or 0 }}</td></tr>
+                    <tr><td>Medium severity</td><td style="text-align: center;">{{ release_notes.findings.metadata.medium_severity or 0 }}</td></tr>
+                    <tr><td>Low severity</td><td style="text-align: center;">{{ release_notes.findings.metadata.low_severity or 0 }}</td></tr>
+                    {% if release_notes.findings.rules_evaluated is not none %}
+                    <tr><td>Risk rules evaluated</td><td style="text-align: center;">{{ release_notes.findings.rules_evaluated }}</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+
+            {% if release_notes.fleet_data and release_notes.fleet_data.versions %}
+            <p>
+                <strong>Fleet context:</strong>
+                versions in production {{ release_notes.fleet_data.versions | join(', ') | e }}
+                {% if release_notes.fleet_data.cluster_count %} &bull; {{ release_notes.fleet_data.cluster_count | e }} clusters{% endif %}
+                {% if release_notes.fleet_data.source %} &bull; source {{ release_notes.fleet_data.source | e }}{% endif %}
+            </p>
+            {% endif %}
+
+            {% if release_notes.findings.findings %}
+            <h3>Findings ({{ release_notes.findings.findings | length }})</h3>
+            {% for finding in release_notes.findings.findings %}
+            {% set sev = finding.severity if finding.severity in ['high', 'medium', 'low'] else '' %}
+            {% set sev_color = '#721c24' if sev == 'high' else ('#8a5a00' if sev == 'medium' else ('#7a6500' if sev == 'low' else '#555555')) %}
+            {% set sev_bg = '#f8d7da' if sev == 'high' else ('#fff3cd' if sev == 'medium' else ('#fdf6d0' if sev == 'low' else '#eeeeee')) %}
+            <div style="border: 1px solid #dddddd; border-left: 4px solid {{ sev_color }}; padding: 12px 15px; margin: 12px 0; border-radius: 5px;">
+                <div>
+                    <strong>{{ finding.title | e }}</strong>
+                    <span style="margin-left: 8px; background-color: {{ sev_bg }}; color: {{ sev_color }}; padding: 2px 8px; border-radius: 10px; font-size: 0.8em; text-transform: uppercase; white-space: nowrap;">{{ finding.severity | e or 'unknown' }}</span>
+                </div>
+                <p style="margin: 8px 0 4px;">
+                    <strong>Type:</strong> {{ finding.risk_type | e }}
+                    &bull; <strong>Action:</strong> <code>{{ finding.recommended_action | e }}</code>
+                    {% if finding.topologies %}&bull; <strong>Topologies:</strong> {{ finding.topologies | join(', ') | e }}{% endif %}
+                </p>
+                <p style="margin: 4px 0;">
+                    {% if finding.applies_to %}<strong>Applies to:</strong> {{ finding.applies_to | join(', ') | e }} &bull; {% endif %}
+                    <strong>In fleet:</strong> {{ finding.affected_versions | default([], true) | join(', ') | e or 'none in current fleet' }}
+                </p>
+                {% if finding.source_quote %}
+                <blockquote style="margin: 8px 0; padding: 8px 12px; background-color: #f8f9fa; border-left: 3px solid #cccccc; font-style: italic;">
+                    &ldquo;{{ finding.source_quote | e }}&rdquo;
+                    <div style="font-style: normal; font-size: 0.85em; margin-top: 6px;">
+                        &#128214; <a href="{{ finding.source_url | e }}" target="_blank" rel="noopener noreferrer">{{ finding.source_section | e or 'Release notes' }}</a>
+                    </div>
+                </blockquote>
+                {% endif %}
+                {% if finding.explanation %}
+                <p style="margin: 4px 0;">{{ finding.explanation | e }}</p>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% elif release_notes.findings.analysis_completed and not release_notes.findings.error %}
+            <div style="background-color: #d4edda; border-left: 4px solid #155724; padding: 15px; margin: 20px 0; border-radius: 5px;">
+                &#9989; No catalogued fleet-risk rule matched the target release notes.
+            </div>
+            {% endif %}
+            {% endif %}
+            {% endif %}
+
             {% if feature_gates %}
             <h2 id="feature-gates">CHECK #8: Feature Gate Details (Info)</h2>
 
