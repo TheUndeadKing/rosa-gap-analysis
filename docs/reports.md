@@ -247,7 +247,7 @@ bash scripts/gap-all.sh --baseline 4.20 --target 4.21
 - `gap-analysis-full_4.20_to_4.21_YYYYMMDD_HHMMSS.json`
 - `status-check-<n>.json` — one per executed check (orchestrator summary)
 
-**Combined Report Contents (All 13 Checks):**
+**Combined Report Contents (All 14 Checks):**
 - **Check 1:** AWS STS Resources validation
 - **Check 2:** AWS STS Admin Ack validation
 - **Check 3:** GCP WIF Resources validation
@@ -261,6 +261,7 @@ bash scripts/gap-all.sh --baseline 4.20 --target 4.21
 - **Check 11:** Cluster Install and Delete Validation (informational)
 - **Check 12:** Target E2E Validation and alert monitoring (informational)
 - **Check 13:** Upgrade Validation from Y-1 to Y with E2E Tests
+- **Check 14:** Release Notes Fleet Risk (informational)
 - Aggregate statistics
 - Timestamp and version information
 
@@ -275,7 +276,8 @@ bash scripts/gap-all.sh --baseline 4.20 --target 4.21
 8. Cluster Install and Delete Validation (Check 11)
 9. Target E2E Validation and alert monitoring (Check 12)
 10. Upgrade Validation from Y-1 to Y with E2E Tests (Check 13)
-11. Feature Gates (Check 8) - Always executed last
+11. Release Notes Fleet Risk (Check 14)
+12. Feature Gates (Check 8) - Always executed last
 
 ## Report Verification
 
