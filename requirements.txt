@@ -11,7 +11,7 @@ Jinja2==3.1.6
 # Deterministic catalog scan (no AI). These are also baked into the gap-analysis
 # CI image (ci/Containerfile) since the check runs in the pipeline.
 requests>=2.34.2,<3
-beautifulsoup4>=4.12,<5
+beautifulsoup4>=4.15.0,<5
 
 # Unit tests
 pytest==9.2.0
