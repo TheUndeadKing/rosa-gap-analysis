@@ -14,4 +14,4 @@ requests>=2.31,<3
 beautifulsoup4>=4.12,<5
 
 # Unit tests
-pytest==9.1.1
+pytest==9.2.0
