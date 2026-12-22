@@ -10,7 +10,7 @@ Jinja2==3.1.6
 # Release notes fleet-risk analysis (gap-release-notes-fleet-risk.py, CHECK #14).
 # Deterministic catalog scan (no AI). These are also baked into the gap-analysis
 # CI image (ci/Containerfile) since the check runs in the pipeline.
-requests>=2.31,<3
+requests>=2.34.2,<3
 beautifulsoup4>=4.12,<5
 
 # Unit tests
