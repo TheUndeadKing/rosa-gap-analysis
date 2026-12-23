@@ -19,16 +19,22 @@ Follow global scheduled-task rules. Always end with `send_response(mode="report"
 2. Fetch `https://raw.githubusercontent.com/openshift/release/main/ci-operator/config/openshift-online/rosa-gap-analysis/openshift-online-rosa-gap-analysis-main__periodics.yaml`.
    Existing jobs = every `- as: nightly-(\d+)-(\d+)` entry, with its `cron:`
    minute and hour.
-3. A version is **missing** when it has no `nightly-X-Y` entry. Two guards:
+3. A version is **missing** when it has no `nightly-X-Y` entry. Comparison is
+   **per major**: a version is older-than-tracked only when it is ≤ the newest
+   tracked minor **of its own major**. Example: with jobs tracked for
+   4.19–4.22 and 5.0, the missing set is 4.23 (newer than 4.22 — the 5.0 job
+   does not make it older), 5.1, and 5.2 (same major as 5.0). All three
+   onboard in **one PR**. Two guards:
    - **New major** (its major has no jobs at all, e.g. 6.0): **skip** — major
      onboarding is manual by design. Report it in the Slack message.
-   - **Older than tracked** (version ≤ the newest tracked minor of its major):
-     **ignore**. The accepted API retains EOL streams (4.11–4.18) with live
-     payloads; we never backfill.
-4. Cron slots: start from the latest existing cron. Each missing version takes
-   the previous slot plus 30 minutes (counting slots assigned earlier in this
-   same run, so multiple versions get distinct slots); if a slot passes 23:30,
-   use the earliest free 30-minute slot from 06:00.
+   - **Older than tracked** (per-major rule above): **ignore**. The accepted
+     API retains EOL streams (4.11–4.18) with live payloads; we never
+     backfill.
+4. Cron slots: sort the missing versions **ascending**, then starting from the
+   latest existing cron give each the previous slot plus 30 minutes (counting
+   slots assigned earlier in this same run, so multiple versions get distinct
+   slots); if a slot passes 23:30, use the earliest free 30-minute slot from
+   06:00.
 
 ## Procedure
 
@@ -36,14 +42,18 @@ Follow global scheduled-task rules. Always end with `send_response(mode="report"
 `openshift/release`:
 
 ```
-is:pr is:open repo:openshift/release (head:gap-analysis-add-nightly OR "Add nightly-")
+is:pr is:open repo:openshift/release (head:gap-analysis-add-nightly OR "gap-analysis periodics" in:title)
 ```
 
-Skip if **any** open PR matches (any author, including `redhat-chai-bot`).
-Do not create a second PR, do not force-push, do not `gh pr edit`. Closed or
-merged PRs do **not** block a new PR.
+`head:` matches a branch prefix, so the timestamped branch still hits. Skip if
+**any** open PR matches (any author, including `redhat-chai-bot`), and put the
+blocking PR link on the Slack line. Do not create a second PR, do not
+force-push, do not `gh pr edit`. Closed or merged PRs do **not** block a new
+PR. Use the "No y-streams to onboard" report **only** when detection found
+nothing missing — never for a skip.
 
-If versions are missing and no PR is open:
+If any versions remain missing **after the guards** and no PR is open — if
+the guards removed every version, post the report and stop here:
 
 1. `priv_scm_ensure_fork("github.com", "openshift/release")`. Save `fork_repo`.
 2. `rws_pod_create` with environment `general_dev`. The worker needs `git`,
@@ -52,9 +62,10 @@ If versions are missing and no PR is open:
    - Clone the fork as `origin`, add `https://github.com/openshift/release`
      as `upstream`. Branch `gap-analysis-add-nightly-<UTC timestamp>` from
      `upstream/main`.
-   - **Staleness guard**: re-run the detection query against
-     `upstream/main` (the two fetches above). If the versions are no longer
-     missing, stop for this run — no push, no PR.
+   - **Staleness guard**: re-run detection against the **cloned** periodics
+     file (step 2 of the query, applied to the file on `upstream/main` in the
+     clone) — not the raw URL, which can lag the clone. If the versions are
+     no longer missing, stop for this run — no push, no PR.
    - For each missing version, render the entry from the template below.
      **Substitute only `{X-Y}`, `{X.Y}`, `{M}`, `{H}` — nothing else.** The
      `${...}` and `$(...)` sequences in the template are literal and must
@@ -92,12 +103,25 @@ If versions are missing and no PR is open:
      Note: prowgen uses explicit `--from-dir`/`--to-dir`; do **not** use
      `--from-release-repo`/`--to-release-repo`, which resolve through
      `$GOPATH` and fail here.
-   - Diff guard: `git diff --name-only upstream/main` must touch files only
-     under `ci-operator/config/openshift-online/rosa-gap-analysis/` and
-     `ci-operator/jobs/openshift-online/rosa-gap-analysis/`. Anything else:
-     stop — no push, no PR.
-   - Scan the diff for secrets. Commit, push the branch to the fork. Never
-     force-push. Never push to `openshift/release` directly.
+   - Stage **only** the two paths that may legitimately change (determinize
+     runs over every repo's config, and the floating `_latest` image may
+     rewrite unrelated files — those must never be committed):
+
+     ```bash
+     git add ci-operator/config/openshift-online/rosa-gap-analysis/openshift-online-rosa-gap-analysis-main__periodics.yaml
+     git add ci-operator/jobs/openshift-online/rosa-gap-analysis/
+     ```
+
+   - Diff guard: `git diff --cached --name-only` must list only files under
+     `ci-operator/config/openshift-online/rosa-gap-analysis/` and
+     `ci-operator/jobs/openshift-online/rosa-gap-analysis/`. Anything else
+     staged: stop — unstage it, no push, no PR.
+   - Scan the **staged** diff for secret-looking **values** (long tokens,
+     keys, passwords). Variable references such as
+     `OCM_CLIENT_SECRET=$(cat /var/run/ocm-credentials/…)` are template
+     literals present in every existing entry — file-reading references are
+     not secrets; do not reject on them. Commit, push the branch to the fork.
+     Never force-push. Never push to `openshift/release` directly.
 4. Coordinator: `check_proposal` for `scm_create_change_request` on
    `openshift/release`. This task is pre-authorized (`set_require: null`); on
    `permitted` immediately call `priv_scm_create_change_request` (not a draft):
@@ -148,7 +172,7 @@ Call `send_response(mode="report")` with Slack `mrkdwn`. Keep it concise:
 ```
 *ROSA Gap Analysis Job Sync — {Mon D, YYYY}*
 • Opened: <{pr_url}|Add nightly-{X-Y} gap-analysis periodics> — {versions with cron slots}
-• Skipped (PR already open): {N}
+• Skipped (PR already open): {N} — <{blocking_pr_url}|blocking PR>
 • New major skipped (manual): {N} — OCP {major}
 ```
 
